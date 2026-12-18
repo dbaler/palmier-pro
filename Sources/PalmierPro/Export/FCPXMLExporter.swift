@@ -433,7 +433,8 @@ enum FCPXMLExporter {
                        cropNode(for: clip),
                        FCPXMLNode(name: "adjust-conform", attributes: [("type", "fit")]),
                        transformNode(for: clip),
-                       blendNode(for: clip)]
+                       blendNode(for: clip),
+                       stabilizationNode(for: clip)]
                     : [timeMapNode(for: clip, mediaFrames: resource.durationFrames),
                        volumeNode(for: clip)]
                 return FCPXMLNode(name: "ref-clip", attributes: attrs, children: children.compactMap { $0 })
@@ -456,6 +457,7 @@ enum FCPXMLExporter {
                 visual ? FCPXMLNode(name: "adjust-conform", attributes: [("type", "fit")]) : nil,
                 visual ? transformNode(for: clip) : nil,
                 visual ? blendNode(for: clip) : nil,
+                visual ? stabilizationNode(for: clip) : nil,
                 resource.hasAudio ? volumeNode(for: linkedAudio ?? clip) : nil,
             ]
             // Final Cut writes stills as video elements.
@@ -502,6 +504,12 @@ enum FCPXMLExporter {
                 })
             }
             return FCPXMLNode(name: "adjust-blend", attributes: [("amount", formatNumber(clip.opacity))], children: children)
+        }
+
+        /// Final Cut analyzes and stabilizes on its own; Palmier's correction stays out of the transform.
+        private func stabilizationNode(for clip: Clip) -> FCPXMLNode? {
+            guard target == .fcp, clip.stabilization != nil, clip.supportsStabilization else { return nil }
+            return FCPXMLNode(name: "adjust-stabilization", attributes: [("type", "automatic")])
         }
 
         private func transformNode(for clip: Clip) -> FCPXMLNode? {

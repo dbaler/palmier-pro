@@ -438,6 +438,41 @@ struct FCPXMLExporterTests {
         #expect(resolve.contains("<asset id=\"asset1\" name=\"media-v.mp4\" start=\"372/25s\""))
     }
 
+    @Test func stabilizedClipCarriesFinalCutAutomaticStabilizationAfterBlend() throws {
+        let dir = NSTemporaryDirectory()
+        let (resolver, _) = try makeResolver(entries: [videoEntry(id: "media-v", in: dir, hasAudio: true)])
+        var clip = Fixtures.clip(id: "c", mediaRef: "media-v", start: 0, duration: 30)
+        clip.opacity = 0.5
+        clip.stabilization = Stabilization(mode: .locked)
+        let timeline = Fixtures.timeline(tracks: [Fixtures.videoTrack(clips: [clip])])
+
+        let xml = FCPXMLExporter.render(timeline: timeline, resolver: resolver, target: .fcp)
+
+        let blend = try #require(xml.range(of: "<adjust-blend"))
+        let stabilization = try #require(xml.range(of: "<adjust-stabilization type=\"automatic\"/>"))
+        #expect(blend.lowerBound < stabilization.lowerBound)
+    }
+
+    @Test func stabilizationLeavesFinalCutTransformUntouchedAndIsOmittedForResolve() throws {
+        let dir = NSTemporaryDirectory()
+        let (resolver, _) = try makeResolver(entries: [videoEntry(id: "media-v", in: dir, hasAudio: true)])
+        let plain = Fixtures.clip(id: "c", mediaRef: "media-v", start: 0, duration: 30)
+        var stabilized = plain
+        stabilized.stabilization = Stabilization()
+        let render = { (clip: Clip, target: FCPXMLTarget) in
+            FCPXMLExporter.render(
+                timeline: Fixtures.timeline(tracks: [Fixtures.videoTrack(clips: [clip])]),
+                resolver: resolver,
+                target: target
+            )
+        }
+
+        let fcp = render(stabilized, .fcp)
+        #expect(fcp.replacingOccurrences(of: "<adjust-stabilization type=\"automatic\"/>", with: "")
+            .filter { !$0.isWhitespace } == render(plain, .fcp).filter { !$0.isWhitespace })
+        #expect(render(stabilized, .resolve) == render(plain, .resolve))
+    }
+
     @Test func timecodeTrackTimecodeIsKeptForFinalCut() throws {
         let dir = NSTemporaryDirectory()
         let (resolver, _) = try makeResolver(entries: [videoEntry(id: "media-v", in: dir, hasAudio: true)])
