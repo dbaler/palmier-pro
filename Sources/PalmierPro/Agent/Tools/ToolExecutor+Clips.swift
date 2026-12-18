@@ -83,6 +83,14 @@ fileprivate struct SetClipPropertiesInput: DecodableToolArgs {
     let transform: ParsedTransform?
     let crop: ParsedCrop?
     let blendMode: String?
+    let stabilization: StabilizationInput?
+
+    struct StabilizationInput: Decodable {
+        let enabled: Bool?
+        let mode: String?
+        let smoothness: Double?
+        let cropLimit: Double?
+    }
 
     static let allowedKeys: Set<String> = Set([
         "clipIds",
@@ -91,7 +99,7 @@ fileprivate struct SetClipPropertiesInput: DecodableToolArgs {
         "fadeInFrames", "fadeOutFrames", "fadeInInterpolation", "fadeOutInterpolation",
         "edgeRounding", "edgeSoftness",
         "transform", "crop",
-        "blendMode",
+        "blendMode", "stabilization",
     ])
 
     var hasAnyProperty: Bool {
@@ -103,6 +111,7 @@ fileprivate struct SetClipPropertiesInput: DecodableToolArgs {
             || transform?.hasAnyField == true
             || crop?.hasAnyField == true
             || blendMode != nil
+            || stabilization != nil
     }
 }
 
@@ -613,6 +622,16 @@ extension ToolExecutor {
                 path: "set_clip_properties.crop"
             )
         }
+        if let rawStabilization = args["stabilization"] {
+            guard let stabilization = rawStabilization as? [String: Any] else {
+                throw ToolError("set_clip_properties.stabilization: expected object")
+            }
+            try validateUnknownKeys(
+                stabilization,
+                allowed: ["enabled", "mode", "smoothness", "cropLimit"],
+                path: "set_clip_properties.stabilization"
+            )
+        }
         let input: SetClipPropertiesInput = try decodeToolArgs(args, path: "set_clip_properties")
         let clipIds = input.clipIds ?? []
         guard !clipIds.isEmpty else { throw ToolError("Provide a non-empty 'clipIds' array") }
@@ -654,6 +673,7 @@ extension ToolExecutor {
                 throw ToolError("\(name) must be between 0 and 1 (got \(value))")
             }
         }
+        let stabilizationUpdate = try input.stabilization.map(Self.stabilizationUpdate)
         if let t = input.trimStartFrame, t < 0 {
             throw ToolError("trimStartFrame must be >= 0 (got \(t))")
         }
@@ -720,6 +740,12 @@ extension ToolExecutor {
                 throw ToolError("edgeRounding and edgeSoftness only apply to non-text visual clips: \(unsupported.joined(separator: ", "))")
             }
         }
+        if stabilizationUpdate != nil {
+            let unsupported = targetClips.filter { !$0.value.supportsStabilization }.map(\.key).sorted()
+            if !unsupported.isEmpty {
+                throw ToolError("stabilization only applies to video clips from camera footage: \(unsupported.joined(separator: ", "))")
+            }
+        }
         var crops: [String: Crop] = [:]
         if let parsedCrop = input.crop, parsedCrop.hasAnyField {
             let unsupported = targetClips.filter {
@@ -784,6 +810,7 @@ extension ToolExecutor {
                     crop: crops[id],
                     blendMode: blendMode,
                     setBlendMode: setBlendMode,
+                    stabilization: stabilizationUpdate,
                     clipId: id,
                     editor: editor
                 )
@@ -802,17 +829,31 @@ extension ToolExecutor {
                     fadeInInterpolation: nil, fadeOutInterpolation: nil,
                     edgeRounding: nil, edgeSoftness: nil, transform: nil, crop: nil,
                     blendMode: nil, setBlendMode: false,
+                    stabilization: nil,
                     clipId: partnerId,
                     editor: editor
                 )
             }
         }
         let changed = beforeClips.contains { id, clip in editor.clipFor(id: id) != clip }
+        var extra: [String: Any] = ["changed": changed]
+        if stabilizationUpdate != nil {
+            var analysis: [String: String] = [:]
+            for id in clipIds {
+                if let clip = editor.clipFor(id: id), let state = editor.stabilizationAnalysisState(of: clip) {
+                    analysis[id] = state.rawValue
+                }
+            }
+            if !analysis.isEmpty {
+                extra["stabilizationAnalysis"] = analysis
+                notes.append("Stabilization renders once motion analysis is ready; get_timeline reports stabilization.analysis per clip. Final Cut Pro exports carry Final Cut's own automatic stabilization instead.")
+            }
+        }
         return mutationResult(
             editor,
             since: snapshot,
             touched: clipIds + Array(partners),
-            extra: ["changed": changed],
+            extra: extra,
             notes: notes
         )
     }
@@ -834,6 +875,7 @@ extension ToolExecutor {
         crop: Crop?,
         blendMode: BlendMode?,
         setBlendMode: Bool,
+        stabilization: ((Stabilization?) -> Stabilization?)?,
         clipId: String,
         editor: EditorViewModel
     ) -> [String] {
@@ -866,6 +908,7 @@ extension ToolExecutor {
             if let v = edgeRounding { clip.edgeRounding = v; changed.append("edgeRounding") }
             if let v = edgeSoftness { clip.edgeSoftness = v; changed.append("edgeSoftness") }
             if setBlendMode           { clip.blendMode = blendMode; changed.append("blendMode") }
+            if let stabilization { clip.stabilization = stabilization(clip.stabilization); changed.append("stabilization") }
             if let t = transform {
                 t.apply(to: &clip)
                 changed.append("transform")
@@ -877,6 +920,44 @@ extension ToolExecutor {
             }
         }
         return changed
+    }
+
+    /// Partial merge onto the clip's current settings; `enabled: false` turns stabilization off.
+    fileprivate static func stabilizationUpdate(
+        _ input: SetClipPropertiesInput.StabilizationInput
+    ) throws -> (Stabilization?) -> Stabilization? {
+        let hasSettings = input.mode != nil || input.smoothness != nil || input.cropLimit != nil
+        guard input.enabled != nil || hasSettings else {
+            throw ToolError("stabilization needs enabled, mode, smoothness, or cropLimit")
+        }
+        if input.enabled == false {
+            guard !hasSettings else {
+                throw ToolError("stabilization: enabled false turns it off; omit mode, smoothness, and cropLimit")
+            }
+            return { _ in nil }
+        }
+        let mode = try input.mode.map { raw in
+            guard let mode = Stabilization.Mode(rawValue: raw) else {
+                throw ToolError("invalid stabilization.mode '\(raw)'. Valid: \(Stabilization.Mode.allCases.map(\.rawValue).joined(separator: ", "))")
+            }
+            return mode
+        }
+        for (name, value, range) in [
+            ("smoothness", input.smoothness, Stabilization.smoothnessRange),
+            ("cropLimit", input.cropLimit, Stabilization.cropLimitRange),
+        ] {
+            guard let value else { continue }
+            guard value.isFinite, range.contains(value) else {
+                throw ToolError("stabilization.\(name) must be between \(range.lowerBound) and \(range.upperBound) (got \(value))")
+            }
+        }
+        return { current in
+            var settings = current ?? Stabilization()
+            if let mode { settings.mode = mode }
+            if let smoothness = input.smoothness { settings.smoothness = smoothness }
+            if let cropLimit = input.cropLimit { settings.cropLimit = cropLimit }
+            return settings
+        }
     }
 
     private static func applyTimingChanges(

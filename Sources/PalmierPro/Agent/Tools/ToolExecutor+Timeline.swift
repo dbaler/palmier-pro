@@ -206,13 +206,17 @@ extension ToolExecutor {
     ) -> [[String: Any]] {
         let fold = linkFoldPlan(tracks)
         var grades: [String: [String: Any]] = [:]
+        var stabilizationStates: [String: String] = [:]
         for track in editor.timeline.tracks {
             for clip in track.clips {
                 if let c = colorObject(from: clip.effects) { grades[clip.id] = c }
+                if let state = editor.stabilizationAnalysisState(of: clip) {
+                    stabilizationStates[clip.id] = state.rawValue
+                }
             }
         }
         return tracks.indices.map { i in
-            var track = compactTrack(tracks[i], window: window, captionDetail: captionDetail, fold: fold, grades: grades)
+            var track = compactTrack(tracks[i], window: window, captionDetail: captionDetail, fold: fold, grades: grades, stabilizationStates: stabilizationStates)
             // Report the displayed label (mirrored video numbering), not the stored seed.
             track["label"] = editor.timelineTrackDisplayLabel(at: i)
             track["index"] = i
@@ -319,13 +323,14 @@ extension ToolExecutor {
     // MARK: - Track and clip compaction
 
     private static func compactTrack(
-        _ track: [String: Any], window: Range<Int>?, captionDetail: Bool, fold: LinkFold, grades: [String: [String: Any]]
+        _ track: [String: Any], window: Range<Int>?, captionDetail: Bool, fold: LinkFold, grades: [String: [String: Any]],
+        stabilizationStates: [String: String]
     ) -> [String: Any] {
         var out = strippingDefaults(track, trackDefaults)
         guard let rawClips = track["clips"] as? [[String: Any]] else { return out }
         let compacted = rawClips
             .filter { !fold.foldedAudioIds.contains(($0["id"] as? String) ?? "") }
-            .map { compactClip($0, fold: fold, grades: grades) }
+            .map { compactClip($0, fold: fold, grades: grades, stabilizationStates: stabilizationStates) }
 
         var loose: [[String: Any]] = []
         var groupOrder: [String] = []
@@ -356,7 +361,8 @@ extension ToolExecutor {
     }
 
     private static func compactClip(
-        _ clip: [String: Any], fold: LinkFold, grades: [String: [String: Any]]
+        _ clip: [String: Any], fold: LinkFold, grades: [String: [String: Any]],
+        stabilizationStates: [String: String]
     ) -> [String: Any] {
         var out = compactClipKeyframes(clip)
         if let s = out["sourceClipType"] as? String, s == out["mediaType"] as? String {
@@ -369,6 +375,11 @@ extension ToolExecutor {
         }
         out = strippingDefaults(out, clipDefaults)
         if let id = out["id"] as? String, let grade = grades[id] { out["color"] = grade }
+        if let id = out["id"] as? String, let state = stabilizationStates[id],
+           var stabilization = out["stabilization"] as? [String: Any] {
+            stabilization["analysis"] = state
+            out["stabilization"] = stabilization
+        }
         if let fx = out["effects"] as? [[String: Any]] {
             let isText = out["mediaType"] as? String == ClipType.text.rawValue
             let cleaned = compactEffects(fx).filter {
