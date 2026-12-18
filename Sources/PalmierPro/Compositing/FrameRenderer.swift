@@ -2,7 +2,7 @@ import AVFoundation
 import CoreImage
 
 /// Composites a frame from a CompositorInstruction's layers with Core Image:
-/// per-layer crop → effects → corner mask → transform → opacity, stacked bottom→top.
+/// per-layer stabilization → crop → effects → corner mask → transform → opacity, stacked bottom→top.
 enum FrameRenderer {
 
     static func render(
@@ -283,6 +283,13 @@ enum FrameRenderer {
     ) -> CIImage? {
         let clip = layer.clip
         var image = input
+
+        // Stabilization warps the raw source frame, before any display-space crop.
+        if let stabilization = layer.stabilization {
+            let extent = image.extent
+            image = image.transformed(by: stabilization.ciTransform(clip: clip, frame: frame, extent: extent))
+                .cropped(to: extent)
+        }
 
         let crop = clip.cropAt(frame: frame)
         if !crop.isIdentity {

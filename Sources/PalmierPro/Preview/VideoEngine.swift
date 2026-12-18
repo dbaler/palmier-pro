@@ -314,6 +314,7 @@ final class VideoEngine {
             }
         )
         let resolveTimeline = editor.timelineResolver()
+        let stabilizationAnalyses = editor.stabilization.analyses
 
         let timelineId = editor.timeline.id
         let involvedTimelines = [editor.timeline]
@@ -346,7 +347,8 @@ final class VideoEngine {
                     resolveSourceSize: { assetSizes[$0] },
                     resolveTimeline: resolveTimeline,
                     missingMediaRefs: missingMediaRefs,
-                    renderSize: CGSize(width: snapshot.width, height: snapshot.height)
+                    renderSize: CGSize(width: snapshot.width, height: snapshot.height),
+                    stabilizationAnalyses: stabilizationAnalyses
                 )
             } catch {
                 guard generation == rebuildGeneration else { return }
@@ -372,7 +374,8 @@ final class VideoEngine {
                     clipTransforms: result.clipTransforms,
                     resolveTimeline: appliedTimelineResolver,
                     compositionDuration: result.composition.duration,
-                    renderSize: CGSize(width: editor.timeline.width, height: editor.timeline.height)
+                    renderSize: CGSize(width: editor.timeline.width, height: editor.timeline.height),
+                    stabilizationAnalyses: editor.stabilization.analyses
                 )
                 : nil
 
@@ -446,7 +449,8 @@ final class VideoEngine {
             clipTransforms: clipTransforms,
             resolveTimeline: editor.timelineResolver(),
             compositionDuration: compositionDuration,
-            renderSize: CGSize(width: editor.timeline.width, height: editor.timeline.height)
+            renderSize: CGSize(width: editor.timeline.width, height: editor.timeline.height),
+            stabilizationAnalyses: editor.stabilization.analyses
         )
         currentItem.audioMix = audioMix
         currentItem.videoComposition = videoComposition

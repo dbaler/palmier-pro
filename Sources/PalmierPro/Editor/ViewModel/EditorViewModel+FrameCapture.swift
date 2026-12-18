@@ -75,7 +75,8 @@ extension EditorViewModel {
                 frame: frame,
                 mediaURLs: mediaURLs,
                 resolveTimeline: resolveTimeline,
-                missingMediaRefs: missingMediaRefs
+                missingMediaRefs: missingMediaRefs,
+                stabilizationAnalyses: stabilization.analyses
             )
 
         case .media(let mediaRef, let sourceSeconds):

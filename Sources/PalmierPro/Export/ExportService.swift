@@ -145,6 +145,7 @@ final class ExportService {
         fcpxmlVersion: FCPXMLVersion = .default,
         fcpxmlTarget: FCPXMLTarget = .default,
         missingMediaRefs: Set<String> = [],
+        stabilizationAnalyses: [String: StabilizationAnalysis] = [:],
         outputURL: URL,
         analyticsContext: ExportAnalyticsContext = .init()
     ) async {
@@ -207,6 +208,7 @@ final class ExportService {
                 resolver: resolver,
                 resolution: resolution,
                 missingMediaRefs: missingMediaRefs,
+                stabilizationAnalyses: stabilizationAnalyses,
                 outputURL: outputURL,
                 analytics: videoAnalytics
             )
@@ -233,7 +235,8 @@ final class ExportService {
             let prepared = try await makeExportSession(
                 timeline: timeline, resolver: resolver, resolveTimeline: resolveTimeline,
                 format: format, resolution: resolution,
-                missingMediaRefs: missingMediaRefs
+                missingMediaRefs: missingMediaRefs,
+                stabilizationAnalyses: stabilizationAnalyses
             )
             let session = prepared.session
             guard let fileType = format.utType else { throw ExportError.invalidFormat }
@@ -429,6 +432,7 @@ final class ExportService {
         resolver: MediaResolver,
         resolution: ExportResolution,
         missingMediaRefs: Set<String>,
+        stabilizationAnalyses: [String: StabilizationAnalysis],
         outputURL: URL,
         analytics: ExportAnalyticsRun
     ) async {
@@ -439,7 +443,8 @@ final class ExportService {
                 timeline: timeline,
                 resolveURL: { resolver.resolveURL(for: $0) },
                 missingMediaRefs: missingMediaRefs,
-                renderSize: renderSize
+                renderSize: renderSize,
+                stabilizationAnalyses: stabilizationAnalyses
             )
             try checkCancellation()
             try await withStagedOutput(to: outputURL) { stagingURL in
@@ -556,7 +561,8 @@ final class ExportService {
         resolveTimeline: @escaping @Sendable (String) -> Timeline? = { _ in nil },
         format: ExportFormat,
         resolution: ExportResolution,
-        missingMediaRefs: Set<String>
+        missingMediaRefs: Set<String>,
+        stabilizationAnalyses: [String: StabilizationAnalysis]
     ) async throws -> (session: AVAssetExportSession, result: CompositionResult, renderSize: CGSize) {
         let timelineCanvas = CGSize(width: timeline.width, height: timeline.height)
         let renderSize = resolution.renderSize(for: timelineCanvas)
@@ -582,7 +588,8 @@ final class ExportService {
             resolveURL: { mediaURLs[$0] },
             resolveTimeline: resolveTimeline,
             missingMediaRefs: missingMediaRefs,
-            renderSize: renderSize
+            renderSize: renderSize,
+            stabilizationAnalyses: stabilizationAnalyses
         )
         try Task.checkCancellation()
 

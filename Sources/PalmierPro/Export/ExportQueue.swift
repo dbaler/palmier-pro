@@ -102,6 +102,8 @@ final class ExportQueue {
         fcpxmlVersion: FCPXMLVersion = .default,
         fcpxmlTarget: FCPXMLTarget = .default,
         missingMediaRefs: Set<String>,
+        stabilization: StabilizationService? = nil,
+        stabilizedMediaRefs: Set<String> = [],
         outputURL: URL,
         source: ExportJobSource,
         projectID: String,
@@ -115,6 +117,10 @@ final class ExportQueue {
             exportFilename: outputURL.lastPathComponent
         )
         return try enqueue(outputURL: outputURL, projectID: projectID, source: source, warnings: warnings) { service in
+            let needsAnalyses = format != .xml && format != .fcpxml && !stabilizedMediaRefs.isEmpty
+            let analyses = needsAnalyses
+                ? await stabilization?.analyses(waitingFor: stabilizedMediaRefs) ?? [:]
+                : [:]
             await service.export(
                 timeline: timeline,
                 resolver: resolver,
@@ -124,6 +130,7 @@ final class ExportQueue {
                 fcpxmlVersion: fcpxmlVersion,
                 fcpxmlTarget: fcpxmlTarget,
                 missingMediaRefs: missingMediaRefs,
+                stabilizationAnalyses: analyses,
                 outputURL: outputURL,
                 analyticsContext: ExportAnalyticsContext(
                     source: source.rawValue,

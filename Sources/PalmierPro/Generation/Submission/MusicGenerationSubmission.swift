@@ -40,6 +40,7 @@ struct MusicGenerationSubmission {
                 resolver: editor.mediaResolver,
                 resolveTimeline: editor.timelineResolver(),
                 missingMediaRefs: editor.missingMediaRefs,
+                stabilizationAnalyses: editor.stabilization.analyses,
                 startFrame: source.startFrame,
                 frameCount: source.frameCount,
                 shortSide: 240,

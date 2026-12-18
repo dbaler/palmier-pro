@@ -12,6 +12,7 @@ struct LayerPlan: Sendable {
     let clip: Clip
     let natSize: CGSize
     let preferredTransform: CGAffineTransform
+    var stabilization: LayerStabilization? = nil
 
     var trackID: CMPersistentTrackID? {
         if case .track(let id) = source { return id }

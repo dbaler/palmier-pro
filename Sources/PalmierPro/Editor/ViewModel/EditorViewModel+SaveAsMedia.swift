@@ -207,6 +207,7 @@ extension EditorViewModel {
                     resolver: resolver,
                     resolveTimeline: resolveTimeline,
                     missingMediaRefs: missingMediaRefs,
+                    stabilizationAnalyses: self.stabilization.analyses,
                     startFrame: startFrame,
                     frameCount: frameCount,
                     preset: AVAssetExportPresetHighestQuality

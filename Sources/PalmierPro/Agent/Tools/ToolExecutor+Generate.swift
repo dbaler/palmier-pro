@@ -365,6 +365,7 @@ extension ToolExecutor {
                 timeline: editor.timeline, resolver: editor.mediaResolver,
                 resolveTimeline: editor.timelineResolver(),
                 missingMediaRefs: editor.missingMediaRefs,
+                stabilizationAnalyses: editor.stabilization.analyses,
                 startFrame: start, frameCount: end - start,
                 shortSide: 240, includeAudio: false,
                 preset: AVAssetExportPresetLowQuality

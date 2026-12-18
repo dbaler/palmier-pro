@@ -421,6 +421,7 @@ class VideoProject: NSDocument {
     // MARK: - Close
 
     override func close() {
+        editorViewModel.stabilization.cancelAll()
         super.close()
         DispatchQueue.main.async {
             if AppState.shared.activeProject === self {
@@ -452,6 +453,7 @@ class VideoProject: NSDocument {
             restoreAssetsFromManifest()
         }
         editorViewModel.enhancePendingDenoises()
+        editorViewModel.requestPendingStabilizationAnalyses()
         if editorViewModel.markSpeakers { editorViewModel.identifySpeakers() }
 
         let editorView = EditorView()

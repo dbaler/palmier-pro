@@ -215,6 +215,7 @@ final class EditorViewModel {
     let mediaVisualCache = MediaVisualCache()
     let deadAirMaskCache = DeadAirMaskCache()
     let searchIndex = SearchIndexCoordinator()
+    let stabilization = StabilizationService()
     var projectURL: URL? {
         didSet {
             guard projectURL != oldValue else { return }
@@ -349,6 +350,9 @@ final class EditorViewModel {
         }
         mediaVisualCache.onDeadAirCacheInvalidated = { [weak self] in
             self?.deadAirMaskCache.reset()
+        }
+        stabilization.onAnalysisReady = { [weak self] in
+            self?.videoEngine?.refreshVisuals()
         }
         undo.onActionCommitted = { [weak self] in
             self?.captureCommittedEdit()
@@ -525,6 +529,7 @@ final class EditorViewModel {
         selectedTimelineMarkerIds.formIntersection(timeline.markers.map(\.id))
         guard undo.isRegistrationEnabled else { return }
         enhancePendingDenoises()
+        requestPendingStabilizationAnalyses()
         pendingRebuildTask?.cancel()
         pendingRebuildTask = nil
         if isPlaying {

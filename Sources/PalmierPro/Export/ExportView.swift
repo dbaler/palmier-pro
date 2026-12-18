@@ -681,6 +681,8 @@ struct ExportView: View {
                     fcpxmlVersion: fcpxmlVersion,
                     fcpxmlTarget: fcpxmlTarget,
                     missingMediaRefs: editor.missingMediaRefs,
+                    stabilization: editor.stabilization,
+                    stabilizedMediaRefs: editor.stabilizedMediaRefs(in: exportTimeline),
                     outputURL: url,
                     source: .manual,
                     projectID: editor.exportQueueProjectID,

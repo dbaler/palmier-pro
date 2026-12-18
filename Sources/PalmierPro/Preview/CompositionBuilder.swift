@@ -42,6 +42,7 @@ enum CompositionBuilder {
         resolveTimeline: @escaping @Sendable (String) -> Timeline? = { _ in nil },
         missingMediaRefs: Set<String> = [],
         renderSize: CGSize,
+        stabilizationAnalyses: [String: StabilizationAnalysis] = [:],
         makeAsset: @escaping @Sendable (URL) -> AVURLAsset = { AVURLAsset(url: $0) },
         loadTracks: @escaping @Sendable (AVURLAsset, AVMediaType) async throws -> [AVAssetTrack] = {
             try await $0.loadTracks(withMediaType: $1)
@@ -100,7 +101,8 @@ enum CompositionBuilder {
             clipTransforms: ctx.clipTransforms,
             resolveTimeline: resolveTimeline,
             compositionDuration: ctx.composition.duration,
-            renderSize: renderSize
+            renderSize: renderSize,
+            stabilizationAnalyses: stabilizationAnalyses
         )
 
         return CompositionResult(
@@ -567,7 +569,8 @@ enum CompositionBuilder {
         clipTransforms: [String: CGAffineTransform] = [:],
         resolveTimeline: @Sendable (String) -> Timeline? = { _ in nil },
         compositionDuration: CMTime,
-        renderSize: CGSize
+        renderSize: CGSize,
+        stabilizationAnalyses: [String: StabilizationAnalysis] = [:]
     ) -> (audioMix: AVMutableAudioMix, videoComposition: AVVideoComposition) {
         let timescale = CMTimeScale(timeline.fps)
 
@@ -625,7 +628,8 @@ enum CompositionBuilder {
             clipTransforms: clipTransforms,
             resolveTimeline: resolveTimeline,
             compositionDuration: compositionDuration,
-            renderSize: renderSize
+            renderSize: renderSize,
+            stabilizationAnalyses: stabilizationAnalyses
         )
         return (audioMix, AVVideoComposition(configuration: vcConfig))
     }
@@ -638,7 +642,8 @@ enum CompositionBuilder {
         clipTransforms: [String: CGAffineTransform],
         resolveTimeline: @Sendable (String) -> Timeline? = { _ in nil },
         compositionDuration: CMTime,
-        renderSize: CGSize
+        renderSize: CGSize,
+        stabilizationAnalyses: [String: StabilizationAnalysis]
     ) -> [CompositorInstruction] {
         let timescale = CMTimeScale(timeline.fps)
         func cmTime(_ frame: Int) -> CMTime { CMTime(value: CMTimeValue(frame), timescale: timescale) }
@@ -698,7 +703,8 @@ enum CompositionBuilder {
                         guard clip.startFrame >= prevEnd, let slot = media[clip.id] else { continue }
                         prevEnd = clip.endFrame
                         guard overlapsWindow else { continue }
-                        children.append(LayerPlan(source: .track(slot.trackID), clip: clip, natSize: slot.natSize, preferredTransform: slot.transform))
+                        children.append(LayerPlan(source: .track(slot.trackID), clip: clip, natSize: slot.natSize, preferredTransform: slot.transform,
+                                  stabilization: clip.stabilizationPlan(analysis: stabilizationAnalyses[clip.mediaRef], fps: timeline.fps)))
                     }
                 }
             }
@@ -748,7 +754,8 @@ enum CompositionBuilder {
                     continue
                 } else {
                     guard clip.startFrame >= prevEndFrame, let slot = media[clip.id] else { continue }
-                    plan = LayerPlan(source: .track(slot.trackID), clip: clip, natSize: slot.natSize, preferredTransform: slot.transform)
+                    plan = LayerPlan(source: .track(slot.trackID), clip: clip, natSize: slot.natSize, preferredTransform: slot.transform,
+                                  stabilization: clip.stabilizationPlan(analysis: stabilizationAnalyses[clip.mediaRef], fps: timeline.fps))
                     prevEndFrame = clip.endFrame
                 }
                 entries.append(Entry(start: cmTime(clip.startFrame), end: cmTime(clip.endFrame), plan: plan))

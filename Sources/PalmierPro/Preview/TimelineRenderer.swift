@@ -16,6 +16,7 @@ enum TimelineRenderer {
         resolver: MediaResolver,
         resolveTimeline: @escaping @Sendable (String) -> Timeline? = { _ in nil },
         missingMediaRefs: Set<String> = [],
+        stabilizationAnalyses: [String: StabilizationAnalysis] = [:],
         startFrame: Int,
         frameCount: Int,
         shortSide: Int? = nil,
@@ -34,7 +35,8 @@ enum TimelineRenderer {
             resolveURL: { mediaURLs[$0] },
             resolveTimeline: resolveTimeline,
             missingMediaRefs: missingMediaRefs,
-            renderSize: renderSize
+            renderSize: renderSize,
+            stabilizationAnalyses: stabilizationAnalyses
         )
 
         guard let session = AVAssetExportSession(asset: result.composition, presetName: preset) else {

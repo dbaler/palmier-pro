@@ -46,7 +46,8 @@ enum FrameCaptureRenderer {
         frame: Int,
         mediaURLs: [String: URL],
         resolveTimeline: @escaping @Sendable (String) -> Timeline?,
-        missingMediaRefs: Set<String>
+        missingMediaRefs: Set<String>,
+        stabilizationAnalyses: [String: StabilizationAnalysis] = [:]
     ) async throws -> RenderedFrame {
         try await renderGate.wait()
         defer { Task { await renderGate.signal() } }
@@ -58,7 +59,8 @@ enum FrameCaptureRenderer {
             resolveURL: { mediaURLs[$0] },
             resolveTimeline: resolveTimeline,
             missingMediaRefs: missingMediaRefs,
-            renderSize: canvas
+            renderSize: canvas,
+            stabilizationAnalyses: stabilizationAnalyses
         )
         guard (try? await result.composition.loadTracks(withMediaType: .video).first) != nil else {
             try Task.checkCancellation()

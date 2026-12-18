@@ -147,6 +147,7 @@ extension EditorViewModel {
             result.edgeRounding = source.edgeRounding
             result.edgeSoftness = source.edgeSoftness
             result.blendMode = source.blendMode
+            if result.supportsStabilization { result.stabilization = source.stabilization }
         case .subtitle:
             // Asset-only type; never a clip's mediaType.
             break

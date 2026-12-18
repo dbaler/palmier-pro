@@ -45,7 +45,8 @@ extension ToolExecutor {
             resolveURL: { mediaURLs[$0] },
             resolveTimeline: editor.timelineResolver(),
             missingMediaRefs: editor.missingMediaRefs,
-            renderSize: canvas
+            renderSize: canvas,
+            stabilizationAnalyses: editor.stabilization.analyses
         )
 
         guard (try? await composition.composition.loadTracks(withMediaType: .video).first) != nil else {

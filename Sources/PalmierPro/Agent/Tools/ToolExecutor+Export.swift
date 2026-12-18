@@ -164,6 +164,8 @@ extension ToolExecutor {
             resolution: resolution,
             fcpxmlTarget: target,
             missingMediaRefs: editor.missingMediaRefs,
+            stabilization: editor.stabilization,
+            stabilizedMediaRefs: editor.stabilizedMediaRefs(in: timeline),
             outputURL: outputURL,
             source: .agent,
             projectID: editor.exportQueueProjectID,
