@@ -424,6 +424,32 @@ struct FCPXMLExporterTests {
         #expect(xml.contains("<ref-clip ref=\"media1\" name=\"media-v.mp4\" lane=\"1\" offset=\"0s\" start=\"1/3s\""))
     }
 
+    @Test func sonyRealTimeMetadataTimecodeIsZeroForFinalCutOnly() throws {
+        let dir = NSTemporaryDirectory()
+        let (resolver, _) = try makeResolver(entries: [videoEntry(id: "media-v", in: dir, hasAudio: true)])
+        let clip = Fixtures.clip(id: "c", mediaRef: "media-v", start: 0, duration: 30)
+        let timeline = Fixtures.timeline(tracks: [Fixtures.videoTrack(clips: [clip])])
+        let tc = SourceTimecode(frame: 744, quanta: 50, dropFrame: false, origin: .sonyRealTimeMetadata)
+
+        let fcp = FCPXMLExporter.render(timeline: timeline, resolver: resolver, target: .fcp, startTimecodes: ["media-v": tc])
+        let resolve = FCPXMLExporter.render(timeline: timeline, resolver: resolver, target: .resolve, startTimecodes: ["media-v": tc])
+
+        #expect(fcp.contains("<asset id=\"asset1\" name=\"media-v.mp4\" start=\"0s\""))
+        #expect(resolve.contains("<asset id=\"asset1\" name=\"media-v.mp4\" start=\"372/25s\""))
+    }
+
+    @Test func timecodeTrackTimecodeIsKeptForFinalCut() throws {
+        let dir = NSTemporaryDirectory()
+        let (resolver, _) = try makeResolver(entries: [videoEntry(id: "media-v", in: dir, hasAudio: true)])
+        let clip = Fixtures.clip(id: "c", mediaRef: "media-v", start: 0, duration: 30)
+        let timeline = Fixtures.timeline(tracks: [Fixtures.videoTrack(clips: [clip])])
+        let tc = SourceTimecode(frame: 744, quanta: 50, dropFrame: false)
+
+        let fcp = FCPXMLExporter.render(timeline: timeline, resolver: resolver, target: .fcp, startTimecodes: ["media-v": tc])
+
+        #expect(fcp.contains("<asset id=\"asset1\" name=\"media-v.mp4\" start=\"372/25s\""))
+    }
+
     @Test func absentTimecodeKeepsZeroBasedStarts() throws {
         // No tmcd track → starts stay 0s, byte-identical to the pre-timecode behavior.
         let dir = NSTemporaryDirectory()

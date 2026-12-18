@@ -64,7 +64,7 @@ struct SourceTimecodeReaderTests {
         let tc = SourceTimingReader.rtmdTimecode(data)
         let raw = (14 * 60 + 44) * 60 - 4 * (14 - 1)   // 4 dropped per non-tenth minute @ 60
         #expect(tc == SourceTimecode(frame: raw, quanta: 60, dropFrame: true,
-                                     tick: .init(num: 1001, den: 60000)))
+                                     tick: .init(num: 1001, den: 60000), origin: .sonyRealTimeMetadata))
     }
 
     @Test func integerRateRtmdHonorsClearDropFlag() {
@@ -72,7 +72,7 @@ struct SourceTimecodeReaderTests {
         let data = rtmdFile(timescale: 60000, delta: 1000, hh: 1, mm: 2, ss: 3, drop: 0, ff: 4)
         let tc = SourceTimingReader.rtmdTimecode(data)
         #expect(tc == SourceTimecode(frame: (3600 + 120 + 3) * 60 + 4, quanta: 60, dropFrame: false,
-                                     tick: .init(num: 1000, den: 60000)))
+                                     tick: .init(num: 1000, den: 60000), origin: .sonyRealTimeMetadata))
     }
 
     @Test func rtmdDropFrameConvertsDisplayToRawFrames() {
@@ -130,7 +130,7 @@ struct SourceTimecodeReaderTests {
         // The reporter's music master: TimeReference 01:00:00:00 at 48k.
         let data = bwfFile(sampleRate: 48000, timeReference: 172_800_000)
         let tc = SourceTimingReader.bwfTimecode(data)
-        #expect(tc == SourceTimecode(frame: 172_800_000, quanta: 48000, dropFrame: false))
+        #expect(tc == SourceTimecode(frame: 172_800_000, quanta: 48000, dropFrame: false, origin: .broadcastWave))
         #expect(tc?.seconds == 3600)
     }
 

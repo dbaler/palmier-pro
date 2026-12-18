@@ -41,6 +41,11 @@ enum FCPXMLTarget: String, CaseIterable, Identifiable, Sendable {
         case .fcp: "Final Cut Pro"
         }
     }
+
+    /// Final Cut does not read Sony rtmd timecode and places those files at 0.
+    func reads(_ origin: SourceTimecode.Origin) -> Bool {
+        self == .resolve || origin != .sonyRealTimeMetadata
+    }
 }
 
 /// Exports a Timeline as FCPXML (for DaVinci Resolve / Final Cut Pro). Companion to XMLExporter
@@ -687,7 +692,8 @@ enum FCPXMLExporter {
                 for ref in c.mediaRefs {
                     resourceIndex[ref] = resources.count
                 }
-                let tc = c.mediaRefs.compactMap { startTimecodes[$0] }.first?.rationalSeconds ?? (0, 1)
+                let tc = c.mediaRefs.compactMap { startTimecodes[$0] }.first
+                    .flatMap { target.reads($0.origin) ? $0.rationalSeconds : nil } ?? (0, 1)
                 resources.append(MediaResource(
                     mediaRef: c.mediaRefs.first ?? c.entry.id,
                     assetId: "asset\(id)",

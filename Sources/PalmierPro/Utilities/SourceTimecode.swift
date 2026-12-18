@@ -3,6 +3,13 @@ import Foundation
 
 /// A clip's start timecode: frame number at `quanta` rate with drop-frame flag.
 struct SourceTimecode: Equatable {
+    /// Where the timecode was read; NLEs differ in which of these they honor.
+    enum Origin: Equatable {
+        case timecodeTrack
+        case sonyRealTimeMetadata
+        case broadcastWave
+    }
+
     /// Exact seconds per TC frame (1001/30000 for NTSC).
     struct Tick: Equatable {
         let num: Int
@@ -14,6 +21,7 @@ struct SourceTimecode: Equatable {
     let dropFrame: Bool
     /// nil falls back to 1/quanta.
     var tick: Tick? = nil
+    var origin: Origin = .timecodeTrack
 
     /// Start timecode expressed in `fps`-frame units (for a progressive source, `quanta` == `fps`).
     func frames(atFPS fps: Int) -> Int {
@@ -160,7 +168,8 @@ enum SourceTimingReader {
                 frame -= d * (mins - mins / 10)
             }
             return SourceTimecode(frame: frame, quanta: quanta, dropFrame: dropFrame,
-                                  tick: .init(num: Int(delta), den: Int(timescale)))
+                                  tick: .init(num: Int(delta), den: Int(timescale)),
+                                  origin: .sonyRealTimeMetadata)
         }
         return nil
     }
@@ -185,7 +194,7 @@ enum SourceTimingReader {
         }
         guard let reference = timeReference, reference > 0, sampleRate > 0, let frame = Int(exactly: reference)
         else { return nil }
-        return SourceTimecode(frame: frame, quanta: sampleRate, dropFrame: false)
+        return SourceTimecode(frame: frame, quanta: sampleRate, dropFrame: false, origin: .broadcastWave)
     }
 
     // MARK: - Byte helpers
