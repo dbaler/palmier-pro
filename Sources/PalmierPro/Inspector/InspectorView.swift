@@ -433,6 +433,7 @@ struct InspectorView: View {
     private func videoTabContent(clips: [Clip], audioClips: [Clip]) -> some View {
         transformSection(clips: clips)
         imageAdjustmentSection(clips: clips)
+        stabilizationSection(clips: clips)
         speedSection(clips: (clips + audioClips).filter(\.supportsRetiming))
     }
 
