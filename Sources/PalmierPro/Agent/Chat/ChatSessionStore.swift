@@ -55,6 +55,17 @@ enum ChatSessionStore {
         }
     }
 
+    nonisolated static func undecodableFiles(in projectURL: URL) -> [(name: String, data: Data)] {
+        let dir = projectURL.appendingPathComponent(dirName, isDirectory: true)
+        guard let urls = try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) else { return [] }
+        return urls.compactMap { url in
+            guard url.pathExtension == "json", let data = try? Data(contentsOf: url),
+                  (try? decoder.decode(ChatSession.self, from: data)) == nil
+            else { return nil }
+            return (url.lastPathComponent, data)
+        }
+    }
+
     static func encodeSession(_ session: ChatSession) -> Data? {
         try? encoder.encode(session)
     }

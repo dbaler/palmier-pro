@@ -156,6 +156,7 @@ class VideoProject: NSDocument {
             droppedFields += try DroppedFieldScan.keyPaths(original: manifestData, reencoded: JSONEncoder().encode(manifest))
                 .map { "\(Project.manifestFilename): \($0)" }
         }
+        if manifestUnreadable { droppedFields.append("\(Project.manifestFilename): unreadable") }
         if !droppedFields.isEmpty {
             Log.project.notice("read: newer project fields=\(droppedFields.joined(separator: ", ")); refusing to overwrite")
         }
@@ -403,8 +404,9 @@ class VideoProject: NSDocument {
         } else {
             try copyPreservedFile(Project.thumbnailFilename, from: sourceURL, to: packageURL, fm: fm)
         }
-        try writeChatDirectory(snapshot.chatSessionFiles, to: packageURL, fm: fm)
+        try writeChatDirectory(snapshot.chatSessionFiles, to: packageURL, sourceURL: sourceURL, fm: fm)
         try copyMediaDirectoryIfNeeded(from: sourceURL, to: packageURL, fm: fm)
+        try copyUnknownEntries(from: sourceURL, to: packageURL, fm: fm)
         try fm.createDirectory(
             at: packageURL.appendingPathComponent(Project.mediaDirectoryName, isDirectory: true),
             withIntermediateDirectories: true
@@ -420,7 +422,20 @@ class VideoProject: NSDocument {
         try fm.createDirectory(at: url, withIntermediateDirectories: true)
     }
 
-    private nonisolated static func writeChatDirectory(_ files: [(name: String, data: Data)], to packageURL: URL, fm: FileManager) throws {
+    private nonisolated static func writeChatDirectory(
+        _ files: [(name: String, data: Data)],
+        to packageURL: URL,
+        sourceURL: URL?,
+        fm: FileManager
+    ) throws {
+        // Chats this build can't read, such as ones from another Palmier Pro version, are kept as they are.
+        let written = Set(files.map(\.name))
+        var preserved: [String: Data] = [:]
+        for package in [sourceURL, packageURL].compactMap({ $0 }) {
+            for (name, data) in ChatSessionStore.undecodableFiles(in: package) where !written.contains(name) {
+                preserved[name] = data
+            }
+        }
         let chatURL = packageURL.appendingPathComponent(ChatSessionStore.dirName, isDirectory: true)
         if fm.fileExists(atPath: chatURL.path) {
             try fm.removeItem(at: chatURL)
@@ -428,6 +443,9 @@ class VideoProject: NSDocument {
         try fm.createDirectory(at: chatURL, withIntermediateDirectories: true)
         for file in files {
             try file.data.write(to: chatURL.appendingPathComponent(file.name, isDirectory: false), options: .atomic)
+        }
+        for (name, data) in preserved {
+            try data.write(to: chatURL.appendingPathComponent(name, isDirectory: false), options: .atomic)
         }
     }
 
@@ -440,6 +458,22 @@ class VideoProject: NSDocument {
             try fm.removeItem(at: destination)
         }
         try fm.copyItem(at: source, to: destination)
+    }
+
+    private nonisolated static let writtenEntries: Set<String> = [
+        Project.timelineFilename, Project.manifestFilename, Project.thumbnailFilename,
+        ChatSessionStore.dirName, Project.mediaDirectoryName,
+    ]
+
+    // Folders such as snapshots/ from other Palmier Pro versions must survive a safe save.
+    private nonisolated static func copyUnknownEntries(from sourceURL: URL?, to packageURL: URL, fm: FileManager) throws {
+        guard let sourceURL, !sameFile(sourceURL, packageURL),
+              let entries = try? fm.contentsOfDirectory(atPath: sourceURL.path) else { return }
+        for name in entries where !writtenEntries.contains(name) && name != ".DS_Store" {
+            let destination = packageURL.appendingPathComponent(name)
+            if fm.fileExists(atPath: destination.path) { try fm.removeItem(at: destination) }
+            try fm.copyItem(at: sourceURL.appendingPathComponent(name), to: destination)
+        }
     }
 
     private nonisolated static func copyMediaDirectoryIfNeeded(from sourceURL: URL?, to packageURL: URL, fm: FileManager) throws {
