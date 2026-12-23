@@ -48,6 +48,8 @@ enum CompositionBuilder {
             try await $0.loadTracks(withMediaType: $1)
         }
     ) async throws -> CompositionResult {
+        let timeline = timeline.withoutDisabledClips
+        let resolveTimeline: @Sendable (String) -> Timeline? = { resolveTimeline($0)?.withoutDisabledClips }
         Log.preview.info("build fps=\(timeline.fps) size=\(timeline.width)x\(timeline.height) tracks=\(timeline.tracks.count)")
         guard timeline.width > 0, timeline.height > 0 else {
             Log.preview.fault("build: invalid timeline fps=\(timeline.fps) size=\(timeline.width)x\(timeline.height)")
@@ -572,6 +574,8 @@ enum CompositionBuilder {
         renderSize: CGSize,
         stabilizationAnalyses: [String: StabilizationAnalysis] = [:]
     ) -> (audioMix: AVMutableAudioMix, videoComposition: AVVideoComposition) {
+        let timeline = timeline.withoutDisabledClips
+        let resolveTimeline: @Sendable (String) -> Timeline? = { resolveTimeline($0)?.withoutDisabledClips }
         let fps = timeline.fps
 
         let audioMix = AVMutableAudioMix()

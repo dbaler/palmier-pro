@@ -260,7 +260,7 @@ enum XMLExporter {
             var children: [XMLNode] = [
                 leaf("masterclipid", masterclipId(for: clip, isAudio: isAudio)),
                 leaf("name", resolver.displayName(for: clip.mediaRef)),
-                bool("enabled", true),
+                bool("enabled", clip.isEnabled),
                 leaf("duration", fileFrames(sourceDuration)),
                 matchesTimeline ? rate(fps.nominal, ntsc: fps.isNTSC) : rate(timebase, ntsc: ntsc),
                 leaf("start", clip.startFrame),
@@ -293,7 +293,7 @@ enum XMLExporter {
             var children: [XMLNode] = [
                 leaf("masterclipid", masterclipId(for: clip, isAudio: isAudio)),
                 leaf("name", child.name),
-                bool("enabled", true),
+                bool("enabled", clip.isEnabled),
                 leaf("duration", child.totalFrames),
                 rate(fps.nominal, ntsc: fps.isNTSC),
                 leaf("start", clip.startFrame),

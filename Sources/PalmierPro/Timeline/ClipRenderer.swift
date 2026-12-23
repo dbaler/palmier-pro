@@ -91,6 +91,7 @@ enum ClipRenderer {
         isMissing: Bool = false,
         isGenerating: Bool = false
     ) {
+        let opacity = clip.isEnabled ? opacity : opacity * AppTheme.Opacity.medium
         if opacity < 1.0 {
             context.saveGState()
             context.setAlpha(opacity)

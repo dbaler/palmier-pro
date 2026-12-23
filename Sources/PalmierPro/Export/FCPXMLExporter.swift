@@ -158,6 +158,7 @@ enum FCPXMLExporter {
             let clip: Clip
             let lane: Int
             let enabled: Bool
+            let isPrimaryStoryline: Bool
         }
 
         private struct MediaResource {
@@ -378,7 +379,7 @@ enum FCPXMLExporter {
         /// Final Cut edits best with the bottom lane as the primary storyline, gaps filling holes, and
         /// every other clip connected to the storyline item it sits over.
         private func primaryStoryline(_ story: [(item: EmittableClip, node: FCPXMLNode)], totalFrames: Int) -> [FCPXMLNode]? {
-            let primary = story.filter { $0.item.lane == 1 }.sorted { $0.item.clip.startFrame < $1.item.clip.startFrame }
+            let primary = story.filter(\.item.isPrimaryStoryline).sorted { $0.item.clip.startFrame < $1.item.clip.startFrame }
             var segments: [(start: Int, end: Int, localStart: (num: Int, den: Int), node: FCPXMLNode)] = []
             var cursor = 0
             func appendGap(until end: Int) {
@@ -407,7 +408,7 @@ enum FCPXMLExporter {
             appendGap(until: max(totalFrames, cursor))
             guard !segments.isEmpty else { return nil }
 
-            for entry in story where entry.item.lane != 1 {
+            for entry in story where !entry.item.isPrimaryStoryline {
                 let clip = entry.item.clip
                 let index = segments.lastIndex { $0.start <= clip.startFrame } ?? 0
                 let parent = segments[index]
@@ -881,7 +882,8 @@ enum FCPXMLExporter {
             var audioOrdinal = 0
             var clips: [EmittableClip] = []
 
-            for track in timeline.tracks {
+            let primaryIndex = timeline.primaryStorylineTrackIndex
+            for (trackIndex, track) in timeline.tracks.enumerated() {
                 let lane: Int
                 let enabled: Bool
                 if track.type.isVisual {
@@ -898,7 +900,10 @@ enum FCPXMLExporter {
                 clips += track.clips
                     .filter(isEmittable)
                     .sorted { $0.startFrame < $1.startFrame }
-                    .map { EmittableClip(clip: $0, lane: lane, enabled: enabled) }
+                    .map {
+                        EmittableClip(clip: $0, lane: lane, enabled: enabled && $0.isEnabled,
+                                      isPrimaryStoryline: trackIndex == primaryIndex)
+                    }
             }
             return clips
         }

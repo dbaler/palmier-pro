@@ -41,7 +41,7 @@ enum NestFlattener {
     private static func remap(_ clip: Clip, window: Range<Int>, shift: Int, nestId: String) -> Clip? {
         let start = max(clip.startFrame, window.lowerBound)
         let end = min(clip.endFrame, window.upperBound)
-        guard end > start else { return nil }
+        guard clip.isEnabled, end > start else { return nil }
 
         var c = clip
         let headCut = start - clip.startFrame

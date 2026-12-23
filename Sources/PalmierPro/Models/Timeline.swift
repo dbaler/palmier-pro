@@ -42,6 +42,19 @@ struct Timeline: Codable, Sendable, Equatable, Identifiable {
         tracks.contains { $0.type == .audio && !$0.clips.isEmpty }
     }
 
+    /// The bottom visual track: Final Cut's primary storyline, and the magnetic track while editing.
+    var primaryStorylineTrackIndex: Int? {
+        tracks.lastIndex { $0.type.isVisual }
+    }
+
+    /// What plays and renders: disabled clips removed.
+    var withoutDisabledClips: Timeline {
+        guard tracks.contains(where: { $0.clips.contains { !$0.isEnabled } }) else { return self }
+        var result = self
+        for i in result.tracks.indices { result.tracks[i].clips.removeAll { !$0.isEnabled } }
+        return result
+    }
+
     /// Reachable nested timelines, breadth-first, deduped, excluding self and filtered by `include`.
     func reachableTimelines(
         resolve: (String) -> Timeline?,
@@ -208,6 +221,9 @@ struct Clip: Codable, Sendable, Equatable, Identifiable {
     /// Camera stabilization; nil = off. Video clips only.
     var stabilization: Stabilization?
 
+    /// Disabled clips stay on the timeline but are not seen or heard; nil = enabled, so files omit it.
+    var disabled: Bool?
+
     private enum CodingKeys: String, CodingKey {
         case id, mediaRef, mediaType, sourceClipType, startFrame, durationFrames
         case trimStartFrame, trimEndFrame, speed, volume
@@ -216,8 +232,10 @@ struct Clip: Codable, Sendable, Equatable, Identifiable {
         case linkGroupId, captionGroupId, multicamGroupId, textContent, textStyle, textAnimation, wordTimings
         case textFillMode
         case opacityTrack, positionTrack, scaleTrack, rotationTrack, cropTrack, volumeTrack
-        case effects, blendMode, stabilization
+        case effects, blendMode, stabilization, disabled
     }
+
+    var isEnabled: Bool { disabled != true }
 
     /// Frame where this clip ends on the timeline
     var endFrame: Int { startFrame + durationFrames }
@@ -542,7 +560,8 @@ extension Clip {
             volumeTrack: try? c.decode(KeyframeTrack<Double>.self, forKey: .volumeTrack),
             effects: try? c.decode([Effect].self, forKey: .effects),
             blendMode: try? c.decode(BlendMode.self, forKey: .blendMode),
-            stabilization: try? c.decode(Stabilization.self, forKey: .stabilization)
+            stabilization: try? c.decode(Stabilization.self, forKey: .stabilization),
+            disabled: (try? c.decode(Bool.self, forKey: .disabled)) == true ? true : nil
         )
     }
 }

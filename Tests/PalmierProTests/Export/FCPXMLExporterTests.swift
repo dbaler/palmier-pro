@@ -345,6 +345,18 @@ struct FCPXMLExporterTests {
         #expect(xml.contains("<asset-clip ref=\"asset1\" name=\"media-v.mp4\" lane=\"-1\" offset=\"1/3s\" start=\"1/3s\" duration=\"1s\" enabled=\"0\" srcEnable=\"audio\""))
     }
 
+    @Test func disabledClipExportsAsDisabled() throws {
+        let (resolver, _) = try makeResolver(entries: [videoEntry(id: "media-v", in: NSTemporaryDirectory())])
+        var clip = Fixtures.clip(id: "off", mediaRef: "media-v", start: 0, duration: 30)
+        clip.disabled = true
+        let timeline = Fixtures.timeline(tracks: [Fixtures.videoTrack(clips: [clip])])
+
+        let xml = FCPXMLExporter.render(timeline: timeline, resolver: resolver, target: .fcp)
+
+        #expect(xml.contains("enabled=\"0\""))
+        #expect(!xml.contains("enabled=\"1\""))
+    }
+
     @Test func finalCutPutsBottomLaneInPrimaryStorylineWithGaps() throws {
         let (resolver, _) = try makeResolver(entries: [videoEntry(id: "media-v", in: NSTemporaryDirectory())])
         let base = Fixtures.clip(id: "base", mediaRef: "media-v", start: 30, duration: 30, trimStart: 15)
