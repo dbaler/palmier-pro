@@ -619,6 +619,21 @@ struct FCPXMLExporterTests {
         #expect(xml.contains("<sequence format=\"r1\""))
     }
 
+    @Test func finalCutVerticalSequenceAndOddSourceFormatsHaveNoMadeUpNames() throws {
+        let entry = videoEntry(id: "media-v", in: NSTemporaryDirectory(), sourceWidth: 3413, sourceHeight: 607)
+        let (resolver, _) = try makeResolver(entries: [entry])
+        let clip = Fixtures.clip(id: "clip-1", mediaRef: "media-v", start: 0, duration: 60)
+        var timeline = Fixtures.timeline(tracks: [Fixtures.videoTrack(clips: [clip])])
+        timeline.width = 1080
+        timeline.height = 1920
+
+        let xml = FCPXMLExporter.render(timeline: timeline, resolver: resolver, target: .fcp)
+
+        #expect(xml.contains("<format id=\"r1\" frameDuration=\"1/30s\" width=\"1080\" height=\"1920\" colorSpace=\"1-1-1 (Rec. 709)\"/>"))
+        #expect(xml.contains("<format id=\"r2\" frameDuration=\"1/30s\" width=\"3413\" height=\"607\" colorSpace=\"1-1-1 (Rec. 709)\"/>"))
+        #expect(!xml.contains("FFVideoFormat"))
+    }
+
     @Test func centeredUnrotatedVideoOmitsTransform() async throws {
         let (resolver, tmpDir) = try makeResolver(entries: [videoEntry(id: "media-v", in: NSTemporaryDirectory())])
         let clip = Fixtures.clip(id: "clip-1", mediaRef: "media-v", start: 0, duration: 60)

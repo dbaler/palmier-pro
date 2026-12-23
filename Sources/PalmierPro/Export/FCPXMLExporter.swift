@@ -240,12 +240,12 @@ enum FCPXMLExporter {
             var children: [FCPXMLNode] = [
                 FCPXMLNode(name: "format", attributes: [
                     ("id", sequenceFormatId),
-                    ("name", sequenceFormatName(width: seqWidth, height: seqHeight, fps: fps.framesPerSecond)),
+                    sequenceFormatName(width: seqWidth, height: seqHeight, fps: fps.framesPerSecond).map { ("name", $0) },
                     ("frameDuration", frameDuration(forFPS: fps.framesPerSecond)),
                     ("width", "\(seqWidth)"),
                     ("height", "\(seqHeight)"),
                     ("colorSpace", "1-1-1 (Rec. 709)"),
-                ]),
+                ].compactMap { $0 }),
             ]
 
             if hasTitles {
@@ -274,12 +274,12 @@ enum FCPXMLExporter {
             guard formatId != sequenceFormatId else { return nil }
             return FCPXMLNode(name: "format", attributes: [
                 ("id", formatId),
-                ("name", sequenceFormatName(width: nest.timeline.width, height: nest.timeline.height, fps: fps.framesPerSecond)),
+                sequenceFormatName(width: nest.timeline.width, height: nest.timeline.height, fps: fps.framesPerSecond).map { ("name", $0) },
                 ("frameDuration", frameDuration(forFPS: fps.framesPerSecond)),
                 ("width", "\(nest.timeline.width)"),
                 ("height", "\(nest.timeline.height)"),
                 ("colorSpace", "1-1-1 (Rec. 709)"),
-            ])
+            ].compactMap { $0 })
         }
 
         private func nestMediaNode(_ nest: (mediaId: String, timeline: Timeline)) -> FCPXMLNode {
@@ -798,12 +798,12 @@ enum FCPXMLExporter {
             let rawFPS = resource.entry.sourceFPS ?? fps.framesPerSecond
             return FCPXMLNode(name: "format", attributes: [
                 ("id", formatId),
-                ("name", videoFormatName(width: width, height: height, fps: rawFPS)),
+                videoFormatName(width: width, height: height, fps: rawFPS).map { ("name", $0) },
                 ("frameDuration", frameDuration(forFPS: rawFPS)),
                 ("width", "\(width)"),
                 ("height", "\(height)"),
                 ("colorSpace", "1-1-1 (Rec. 709)"),
-            ])
+            ].compactMap { $0 })
         }
 
         // Resolve relinks by the full filename, including its extension.
@@ -907,13 +907,17 @@ enum FCPXMLExporter {
             )
         }
 
-        private func videoFormatName(width: Int, height: Int, fps rawFPS: Double) -> String {
-            recognizedVideoFormatName(width: width, height: height, fps: rawFPS)
-                ?? "FFVideoFormat\(width)x\(height)p\(formatRateSuffix(forFPS: rawFPS))"
+        // Final Cut derives unnamed formats from their attributes; made-up names confuse it.
+        private func videoFormatName(width: Int, height: Int, fps rawFPS: Double) -> String? {
+            let recognized = recognizedVideoFormatName(width: width, height: height, fps: rawFPS)
+            if target == .fcp { return recognized }
+            return recognized ?? "FFVideoFormat\(width)x\(height)p\(formatRateSuffix(forFPS: rawFPS))"
         }
 
-        private func sequenceFormatName(width: Int, height: Int, fps rawFPS: Double) -> String {
-            recognizedVideoFormatName(width: width, height: height, fps: rawFPS) ?? "FFVideoFormatRateUndefined"
+        private func sequenceFormatName(width: Int, height: Int, fps rawFPS: Double) -> String? {
+            let recognized = recognizedVideoFormatName(width: width, height: height, fps: rawFPS)
+            if target == .fcp { return recognized }
+            return recognized ?? "FFVideoFormatRateUndefined"
         }
 
         private func recognizedVideoFormatName(width: Int, height: Int, fps rawFPS: Double) -> String? {
