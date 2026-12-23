@@ -284,12 +284,7 @@ enum FCPXMLExporter {
 
         private func nestMediaNode(_ nest: (mediaId: String, timeline: Timeline)) -> FCPXMLNode {
             let duration = time(frames: nest.timeline.totalFrames)
-            let gap = FCPXMLNode(name: "gap", attributes: [
-                ("name", "Timeline"),
-                ("offset", "0s"),
-                ("start", "0s"),
-                ("duration", duration),
-            ], children: storyNodes(for: emittableClips(of: nest.timeline)))
+            let story = spineChildren(for: emittableClips(of: nest.timeline), totalFrames: nest.timeline.totalFrames)
             let sequence = FCPXMLNode(name: "sequence", attributes: [
                 ("format", nestFormatId(nest)),
                 ("duration", duration),
@@ -297,7 +292,7 @@ enum FCPXMLExporter {
                 ("tcFormat", "NDF"),
                 ("audioLayout", "stereo"),
                 ("audioRate", "48k"),
-            ], children: [FCPXMLNode(name: "spine", children: [gap])])
+            ], children: [FCPXMLNode(name: "spine", children: story)])
             return FCPXMLNode(name: "media", attributes: [
                 ("id", nest.mediaId),
                 ("name", nest.timeline.name),
@@ -339,16 +334,10 @@ enum FCPXMLExporter {
 
         private func projectNode(clips: [EmittableClip]) -> FCPXMLNode {
             let duration = time(frames: timeline.totalFrames)
-            let spine: FCPXMLNode = timeline.totalFrames > 0
-                ? FCPXMLNode(name: "spine", children: [
-                    FCPXMLNode(name: "gap", attributes: [
-                        ("name", "Timeline"),
-                        ("offset", "0s"),
-                        ("start", "0s"),
-                        ("duration", duration),
-                    ], children: storyNodes(for: clips)),
-                  ])
-                : FCPXMLNode(name: "spine")
+            let spine = FCPXMLNode(
+                name: "spine",
+                children: timeline.totalFrames > 0 ? spineChildren(for: clips, totalFrames: timeline.totalFrames) : []
+            )
 
             return FCPXMLNode(name: "project", attributes: [("name", timeline.name)], children: [
                 FCPXMLNode(name: "sequence", attributes: [
@@ -362,7 +351,79 @@ enum FCPXMLExporter {
             ])
         }
 
-        private func storyNodes(for clips: [EmittableClip]) -> [FCPXMLNode] {
+        private func spineChildren(for clips: [EmittableClip], totalFrames: Int) -> [FCPXMLNode] {
+            let story = storyNodes(for: clips)
+            if target == .fcp, let storyline = primaryStoryline(story, totalFrames: totalFrames) { return storyline }
+            return [FCPXMLNode(name: "gap", attributes: [
+                ("name", "Timeline"),
+                ("offset", "0s"),
+                ("start", "0s"),
+                ("duration", time(frames: totalFrames)),
+            ], children: story.map(\.node))]
+        }
+
+        /// Final Cut edits best with the bottom lane as the primary storyline, gaps filling holes, and
+        /// every other clip connected to the storyline item it sits over.
+        private func primaryStoryline(_ story: [(item: EmittableClip, node: FCPXMLNode)], totalFrames: Int) -> [FCPXMLNode]? {
+            let primary = story.filter { $0.item.lane == 1 }.sorted { $0.item.clip.startFrame < $1.item.clip.startFrame }
+            var segments: [(start: Int, end: Int, localStart: (num: Int, den: Int), node: FCPXMLNode)] = []
+            var cursor = 0
+            func appendGap(until end: Int) {
+                guard end > cursor else { return }
+                segments.append((cursor, end, (cursor * frameSeconds.num, frameSeconds.den), FCPXMLNode(name: "gap", attributes: [
+                    ("name", "Gap"),
+                    ("offset", time(frames: cursor)),
+                    ("start", time(frames: cursor)),
+                    ("duration", time(frames: end - cursor)),
+                ])))
+                cursor = end
+            }
+            for entry in primary {
+                let clip = entry.item.clip
+                guard clip.startFrame >= cursor,
+                      let start = entry.node.attributes.first(where: { $0.0 == "start" }).flatMap({ parseRationalTime($0.1) })
+                else { return nil }
+                appendGap(until: clip.startFrame)
+                var node = entry.node
+                node.attributes.removeAll { $0.0 == "lane" }
+                segments.append((clip.startFrame, clip.endFrame, start, node))
+                cursor = clip.endFrame
+            }
+            appendGap(until: max(totalFrames, cursor))
+            guard !segments.isEmpty else { return nil }
+
+            for entry in story where entry.item.lane != 1 {
+                let clip = entry.item.clip
+                let index = segments.lastIndex { $0.start <= clip.startFrame } ?? 0
+                let parent = segments[index]
+                var node = entry.node
+                let local = parent.localStart
+                let offset = rationalTime(
+                    num: local.num * frameSeconds.den + (clip.startFrame - parent.start) * frameSeconds.num * local.den,
+                    den: local.den * frameSeconds.den
+                )
+                node.attributes = node.attributes.map { key, value in
+                    switch key {
+                    case "offset": (key, offset)
+                    case "lane": (key, entry.item.lane > 1 ? "\(entry.item.lane - 1)" : value)
+                    default: (key, value)
+                    }
+                }
+                segments[index].node.children.append(node)
+            }
+            return segments.map(\.node)
+        }
+
+        private func parseRationalTime(_ value: String) -> (num: Int, den: Int)? {
+            guard value.hasSuffix("s") else { return nil }
+            let parts = value.dropLast().split(separator: "/")
+            guard let num = parts.first.flatMap({ Int($0) }) else { return nil }
+            if parts.count == 1 { return (num, 1) }
+            guard parts.count == 2, let den = Int(parts[1]), den > 0 else { return nil }
+            return (num, den)
+        }
+
+        private func storyNodes(for clips: [EmittableClip]) -> [(item: EmittableClip, node: FCPXMLNode)] {
             clips
                 .filter { !redundantAudioClipIds.contains($0.clip.id) }
                 .sorted {
@@ -370,14 +431,12 @@ enum FCPXMLExporter {
                     return $0.lane < $1.lane
                 }
                 .compactMap { item in
-                    switch item.clip.mediaType {
-                    case .text:
-                        return titleNode(for: item)
-                    case .audio, .video, .image, .sequence:
-                        return assetClipNode(for: item)
-                    case .lottie, .subtitle:
-                        return nil
+                    let node: FCPXMLNode? = switch item.clip.mediaType {
+                    case .text: titleNode(for: item)
+                    case .audio, .video, .image, .sequence: assetClipNode(for: item)
+                    case .lottie, .subtitle: nil
                     }
+                    return node.map { (item, $0) }
                 }
         }
 
@@ -618,7 +677,8 @@ enum FCPXMLExporter {
         private func volumeNode(for clip: Clip) -> FCPXMLNode? {
             // Resolve drops keyframed volume on round-trip.
             guard abs(clip.volume - 1.0) > 0.0005 else { return nil }
-            return FCPXMLNode(name: "adjust-volume", attributes: [("amount", formatNumber(decibels(clip.volume)))])
+            let amount = formatNumber(decibels(clip.volume))
+            return FCPXMLNode(name: "adjust-volume", attributes: [("amount", target == .fcp ? amount + "dB" : amount)])
         }
 
         private func decibels(_ linear: Double) -> Double {

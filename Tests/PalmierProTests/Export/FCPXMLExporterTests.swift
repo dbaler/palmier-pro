@@ -341,8 +341,39 @@ struct FCPXMLExporterTests {
 
         #expect(!xml.contains("<ref-clip"))
         #expect(!xml.contains("<media id="))
-        #expect(xml.contains("<asset-clip ref=\"asset1\" name=\"media-v.mp4\" lane=\"1\" offset=\"0s\" start=\"1/3s\" duration=\"1s\" enabled=\"1\" srcEnable=\"video\""))
-        #expect(xml.contains("<asset-clip ref=\"asset1\" name=\"media-v.mp4\" lane=\"-1\" offset=\"0s\" start=\"1/3s\" duration=\"1s\" enabled=\"0\" srcEnable=\"audio\""))
+        #expect(xml.contains("<asset-clip ref=\"asset1\" name=\"media-v.mp4\" offset=\"0s\" start=\"1/3s\" duration=\"1s\" enabled=\"1\" srcEnable=\"video\""))
+        #expect(xml.contains("<asset-clip ref=\"asset1\" name=\"media-v.mp4\" lane=\"-1\" offset=\"1/3s\" start=\"1/3s\" duration=\"1s\" enabled=\"0\" srcEnable=\"audio\""))
+    }
+
+    @Test func finalCutPutsBottomLaneInPrimaryStorylineWithGaps() throws {
+        let (resolver, _) = try makeResolver(entries: [videoEntry(id: "media-v", in: NSTemporaryDirectory())])
+        let base = Fixtures.clip(id: "base", mediaRef: "media-v", start: 30, duration: 30, trimStart: 15)
+        let overGap = Fixtures.clip(id: "overGap", mediaRef: "media-v", start: 0, duration: 15)
+        let overBase = Fixtures.clip(id: "overBase", mediaRef: "media-v", start: 45, duration: 30)
+        let timeline = Fixtures.timeline(tracks: [
+            Fixtures.videoTrack(clips: [overGap, overBase]),
+            Fixtures.videoTrack(clips: [base]),
+        ])
+
+        let xml = FCPXMLExporter.render(timeline: timeline, resolver: resolver, target: .fcp)
+            .split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+
+        let gap = try #require(xml.firstIndex { $0.hasPrefix("<gap name=\"Gap\" offset=\"0s\" start=\"0s\" duration=\"1s\"") })
+        #expect(xml[gap + 1].hasPrefix("<asset-clip ref=\"asset1\" name=\"media-v.mp4\" lane=\"1\" offset=\"0s\""))
+        let primary = try #require(xml.firstIndex { $0.hasPrefix("<asset-clip ref=\"asset1\" name=\"media-v.mp4\" offset=\"1s\" start=\"1/2s\" duration=\"1s\"") })
+        #expect(xml[primary...].contains { $0.hasPrefix("<asset-clip ref=\"asset1\" name=\"media-v.mp4\" lane=\"1\" offset=\"1s\"") })
+        #expect(xml.contains { $0.hasPrefix("<gap name=\"Gap\" offset=\"2s\" start=\"2s\" duration=\"1/2s\"") })
+        #expect(!xml.contains { $0.hasPrefix("<gap name=\"Timeline\"") })
+    }
+
+    @Test func finalCutVolumeCarriesDecibelUnitAndResolveDoesNot() throws {
+        let (resolver, _) = try makeResolver(entries: [audioEntry(id: "media-a", in: NSTemporaryDirectory())])
+        var clip = Fixtures.clip(id: "a", mediaRef: "media-a", mediaType: .audio, start: 0, duration: 30)
+        clip.volume = 0.5
+        let timeline = Fixtures.timeline(tracks: [Fixtures.audioTrack(clips: [clip])])
+
+        #expect(FCPXMLExporter.render(timeline: timeline, resolver: resolver, target: .fcp).contains("<adjust-volume amount=\"-6.0206dB\"/>"))
+        #expect(FCPXMLExporter.render(timeline: timeline, resolver: resolver, target: .resolve).contains("<adjust-volume amount=\"-6.0206\"/>"))
     }
 
     @Test func visualTrackLanesPreserveTopOverBottom() async throws {
