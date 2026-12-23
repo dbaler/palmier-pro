@@ -72,6 +72,7 @@ enum AgentReasoningEffort: String, CaseIterable, Sendable {
 enum AgentModel: String, CaseIterable, Codable, Sendable {
     case sonnet5 = "claude-sonnet-5"
     case opus5 = "claude-opus-5"
+    case opus56 = "claude-opus-5-6"
     case fable5 = "claude-fable-5"
     case luna = "gpt-5.6-luna"
     case terra = "gpt-5.6-terra"
@@ -83,6 +84,7 @@ enum AgentModel: String, CaseIterable, Codable, Sendable {
         switch self {
         case .sonnet5: "Sonnet 5"
         case .opus5: "Opus 5"
+        case .opus56: "Opus 5.6"
         case .fable5: "Fable 5"
         case .luna: "GPT-5.6 Luna"
         case .terra: "GPT-5.6 Terra"
@@ -92,12 +94,18 @@ enum AgentModel: String, CaseIterable, Codable, Sendable {
 
     var provider: AgentProvider {
         switch self {
-        case .sonnet5, .opus5, .fable5: .anthropic
+        case .sonnet5, .opus5, .opus56, .fable5: .anthropic
         case .luna, .terra, .sol: .openAI
         }
     }
 
-    var maxOutputTokens: Int { 64_000 }
+    var maxOutputTokens: Int { self == .opus56 ? 128_000 : 64_000 }
+
+    /// Runs only on the user's own API key; the hosted backend does not serve it.
+    var requiresDirectAPIKey: Bool { self == .opus56 }
+
+    /// Lets the API drop thinking blocks whose prefix changed instead of rejecting the request.
+    var bindsThinkingBlocks: Bool { self == .opus56 }
 
     var requiresPaidHostedPlan: Bool {
         self == .fable5 || self == .sol
@@ -155,6 +163,7 @@ enum AgentRouting {
         hasPaidPlan: Bool
     ) -> AgentRoute {
         if !credentials[model.provider].isEmpty { return .direct }
+        if model.requiresDirectAPIKey { return .unavailable }
         if model.requiresPaidHostedPlan && !hasPaidPlan { return .unavailable }
         return hasHostedCredits ? .hosted : .unavailable
     }
@@ -228,6 +237,9 @@ struct AgentRequestContext: Equatable, Sendable {
 }
 
 enum AgentStreamEvent: Equatable, Sendable {
+    /// A new thinking or text content block began; later deltas belong to it.
+    case thinkingStart
+    case textStart
     case thinkingDelta(String)
     case thinkingSignature(String)
     case redactedThinking(String)

@@ -120,6 +120,7 @@ final class AgentService {
     var messages: [AgentMessage] = []
     var isStreaming: Bool = false
     var streamError: AgentServiceError?
+    private var systemPrompts: [UUID: String] = [:]
     var onSessionsChanged: (@MainActor () -> Void)?
 
     var draft: String = ""
@@ -428,6 +429,11 @@ final class AgentService {
             AgentToolSchema(name: $0.name.rawValue, description: $0.description, inputSchema: $0.inputSchema)
         }
 
+        // One system prompt per conversation: changing it mid-chat invalidates earlier thinking blocks.
+        let system = systemPrompts[conversationID]
+            ?? AgentInstructions.serverInstructions + AgentInstructions.skillsSection(SkillStore.shared.skillIndex)
+        systemPrompts[conversationID] = system
+
         loop: while !Task.isCancelled {
             resolveOrphanToolUses()
             let apiMsgs = await apiMessages()
@@ -441,7 +447,7 @@ final class AgentService {
 
             do {
                 let stream = client.stream(
-                    system: AgentInstructions.serverInstructions + AgentInstructions.skillsSection(SkillStore.shared.skillIndex),
+                    system: system,
                     tools: tools,
                     messages: apiMsgs,
                     context: AgentRequestContext(
@@ -469,6 +475,10 @@ final class AgentService {
                 dropEmptyAssistantTurn(id: assistantID, conversationID: conversationID)
                 if stopReason == .refusal {
                     streamError = .refusal(chosenModel)
+                    break loop
+                }
+                if stopReason == .maxTokens {
+                    streamError = .maxTokens(chosenModel)
                     break loop
                 }
                 if stopReason == .toolUse {
@@ -573,11 +583,15 @@ final class AgentService {
                 resultBlocks.append(.toolResult(toolUseId: use.id, content: [.text("Cancelled")], isError: true))
                 continue
             }
-            let result = await executor.execute(
-                name: use.name,
-                args: Self.parseJSONObject(use.input),
-                sessionID: conversationID.uuidString
-            )
+            guard let args = Self.parseJSONObject(use.input) else {
+                resultBlocks.append(.toolResult(
+                    toolUseId: use.id,
+                    content: [.text("Tool input was not a valid JSON object, so \(use.name) was not run. Send the call again with valid JSON.")],
+                    isError: true
+                ))
+                continue
+            }
+            let result = await executor.execute(name: use.name, args: args, sessionID: conversationID.uuidString)
             resultBlocks.append(.toolResult(toolUseId: use.id, content: result.content, isError: result.isError))
         }
         if !resultBlocks.isEmpty {
@@ -639,10 +653,9 @@ final class AgentService {
         }
     }
 
-    private static func parseJSONObject(_ json: String) -> [String: Any] {
-        guard let data = json.data(using: .utf8),
-              let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return [:] }
-        return obj
+    nonisolated static func parseJSONObject(_ json: String) -> [String: Any]? {
+        guard let data = json.data(using: .utf8) else { return nil }
+        return (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
     }
 
     private func syncMessagesIntoCurrentSession() {

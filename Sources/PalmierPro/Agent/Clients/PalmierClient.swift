@@ -63,6 +63,7 @@ enum AgentServiceError: Error {
     case insufficientCredits(String)
     case unavailable(AgentModel)
     case refusal(AgentModel)
+    case maxTokens(AgentModel)
     case upstream(String)
 
     static func from(status: Int, body: String) -> AgentServiceError {

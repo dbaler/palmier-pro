@@ -364,7 +364,7 @@ struct AgentPanelView: View {
             return ErrorCTA(title: L10n.string("Open Settings")) {
                 SettingsWindowController.shared.show(tab: .agent)
             }
-        case .refusal, .upstream:
+        case .refusal, .maxTokens, .upstream:
             return nil
         }
     }
@@ -383,6 +383,8 @@ struct AgentPanelView: View {
             }
         case .refusal:
             L10n.string("The selected model refused this request. Revise the prompt and try again.")
+        case .maxTokens(let model):
+            L10n.string("The reply reached the \(model.displayName) output limit of \(model.maxOutputTokens) tokens and was cut off. Ask it to continue or to do less in one step.")
         }
     }
 

@@ -19,6 +19,10 @@ private struct AgentStreamReducer: Sendable {
     @discardableResult
     mutating func apply(_ event: AgentStreamEvent) -> Bool {
         switch event {
+        case .thinkingStart:
+            blocks.append(.thinking(text: "", signature: ""))
+        case .textStart:
+            blocks.append(.text(""))
         case .thinkingDelta(let chunk):
             updateThinking(textDelta: chunk)
         case .thinkingSignature(let signature):

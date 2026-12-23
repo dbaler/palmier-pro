@@ -37,6 +37,9 @@ struct BYOKClient: AgentClient {
         case .anthropic:
             request.setValue(apiKey, forHTTPHeaderField: "x-api-key")
             request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
+            if settings.model.bindsThinkingBlocks {
+                request.setValue(AnthropicRequestBody.thinkingBindingBeta, forHTTPHeaderField: "anthropic-beta")
+            }
         case .openAI:
             request.setValue("Bearer \(apiKey)", forHTTPHeaderField: "Authorization")
         }

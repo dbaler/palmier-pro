@@ -8,16 +8,18 @@ struct AgentProviderTests {
         #expect(AgentModel.allCases.map { [$0.rawValue, $0.displayName] } == [
             ["claude-sonnet-5", "Sonnet 5"],
             ["claude-opus-5", "Opus 5"],
+            ["claude-opus-5-6", "Opus 5.6"],
             ["claude-fable-5", "Fable 5"],
             ["gpt-5.6-luna", "GPT-5.6 Luna"],
             ["gpt-5.6-terra", "GPT-5.6 Terra"],
             ["gpt-5.6-sol", "GPT-5.6 Sol"],
         ])
-        #expect(AgentModel.allCases.allSatisfy { $0.maxOutputTokens == 64_000 })
+        #expect(AgentModel.allCases.filter { $0.maxOutputTokens == 128_000 } == [.opus56])
+        #expect(AgentModel.allCases.filter { $0.maxOutputTokens != 128_000 }.allSatisfy { $0.maxOutputTokens == 64_000 })
         #expect(AgentModel.defaultModel == .terra)
         #expect(AgentModel.persisted("claude-opus-4-8") == .opus5)
         #expect(AgentModel.allCases.map(\.provider) == [
-            .anthropic, .anthropic, .anthropic, .openAI, .openAI, .openAI,
+            .anthropic, .anthropic, .anthropic, .anthropic, .openAI, .openAI, .openAI,
         ])
         #expect(AgentModel.allCases.filter(\.requiresPaidHostedPlan) == [.fable5, .sol])
         let anthropicEfforts: [AgentReasoningEffort] = [.low, .medium, .high, .xHigh, .max]
@@ -36,10 +38,12 @@ struct AgentProviderTests {
         #expect(route(.terra, hasCredits: true) == .hosted)
         #expect(route(.fable5, hasCredits: true) == .unavailable)
         #expect(route(.sol, hasCredits: true, isPaid: true) == .hosted)
+        #expect(route(.opus56, key: .anthropic) == .direct)
+        #expect(route(.opus56, hasCredits: true, isPaid: true) == .unavailable)
     }
 
     @Test func anthropicReasoningUsesMediumDefaultAndExplicitEffort() throws {
-        for model in AgentModel.allCases.filter({ $0.provider == .anthropic }) {
+        for model in AgentModel.allCases.filter({ $0.provider == .anthropic && !$0.bindsThinkingBlocks }) {
             let body = AnthropicRequestBody.build(
                 model: model, system: "Instructions", tools: [], messages: [])
             let outputConfig = try #require(body["output_config"] as? [String: String])

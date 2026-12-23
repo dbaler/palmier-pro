@@ -18,8 +18,15 @@ enum AnthropicSSE {
         bytes: URLSession.AsyncBytes,
         continuation: AsyncThrowingStream<AgentStreamEvent, Error>.Continuation
     ) async throws {
+        try await parse(lines: bytes.lines, continuation: continuation)
+    }
+
+    static func parse<Lines: AsyncSequence>(
+        lines: Lines,
+        continuation: AsyncThrowingStream<AgentStreamEvent, Error>.Continuation
+    ) async throws where Lines.Element == String {
         var pendingTools: [Int: (id: String, name: String, json: String)] = [:]
-        for try await line in bytes.lines {
+        for try await line in lines {
             try Task.checkCancellation()
             guard line.hasPrefix("data:"),
                   let data = line.dropFirst("data:".count).trimmingCharacters(in: .whitespaces).data(using: .utf8),
@@ -37,7 +44,11 @@ enum AnthropicSSE {
                 if let index = event["index"] as? Int,
                    let block = event["content_block"] as? [String: Any],
                    let blockType = block["type"] as? String {
-                    if blockType == "tool_use",
+                    if blockType == "thinking" {
+                        continuation.yield(.thinkingStart)
+                    } else if blockType == "text" {
+                        continuation.yield(.textStart)
+                    } else if blockType == "tool_use",
                        let id = block["id"] as? String,
                        let name = block["name"] as? String {
                         pendingTools[index] = (id, name, "")
@@ -93,6 +104,8 @@ enum AnthropicSSE {
 }
 
 enum AnthropicRequestBody {
+    static let thinkingBindingBeta = "thinking-binding-controls-2026-08-01"
+
     static func build(
         model: AgentModel,
         reasoningEffort: AgentReasoningEffort = .medium,
@@ -123,6 +136,10 @@ enum AnthropicRequestBody {
             lastMsg["content"] = content
             messageBlocks.append(lastMsg)
         }
+        var thinking: [String: Any] = ["type": "adaptive", "display": "summarized"]
+        if model.bindsThinkingBlocks {
+            thinking["block_binding"] = ["prefix_mismatch_behavior": "drop_block"]
+        }
         var body: [String: Any] = [
             "model": model.rawValue,
             "max_tokens": model.maxOutputTokens,
@@ -130,7 +147,7 @@ enum AnthropicRequestBody {
             "system": [["type": "text", "text": system, "cache_control": ["type": "ephemeral"]]],
             "messages": messageBlocks,
             "output_config": ["effort": reasoningEffort.rawValue],
-            "thinking": ["type": "adaptive", "display": "summarized"],
+            "thinking": thinking,
         ]
         if !toolBlocks.isEmpty { body["tools"] = toolBlocks }
         return body
