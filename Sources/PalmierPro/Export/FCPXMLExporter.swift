@@ -83,7 +83,7 @@ enum FCPXMLExporter {
     static func export(timeline: Timeline, resolver: MediaResolver,
                        resolveTimeline: @escaping @Sendable (String) -> Timeline? = { _ in nil },
                        version: FCPXMLVersion = .default, target: FCPXMLTarget = .default,
-                       outputURL: URL) async throws {
+                       eventName: String, outputURL: URL) async throws {
         // Include media from every reachable nested timeline.
         var mediaRefs: Set<String> = []
         var queue = [timeline]
@@ -103,7 +103,7 @@ enum FCPXMLExporter {
         }
         let timecodes = await SourceTimingReader.timecodes(mediaRefs: mediaRefs, urls: resolver.expectedURLMap())
         let xml = render(timeline: timeline, resolver: resolver, resolveTimeline: resolveTimeline,
-                         version: version, target: target, startTimecodes: timecodes)
+                         version: version, target: target, eventName: eventName, startTimecodes: timecodes)
         guard let data = xml.data(using: .utf8) else { throw ExportError.xmlEncodingFailed }
         try data.write(to: outputURL)
     }
@@ -112,9 +112,19 @@ enum FCPXMLExporter {
     static func render(timeline: Timeline, resolver: MediaResolver,
                        resolveTimeline: @escaping (String) -> Timeline? = { _ in nil },
                        version: FCPXMLVersion = .default,
-                       target: FCPXMLTarget = .default, startTimecodes: [String: SourceTimecode] = [:]) -> String {
+                       target: FCPXMLTarget = .default, eventName: String = "Palmier Export",
+                       startTimecodes: [String: SourceTimecode] = [:]) -> String {
         Builder(timeline: timeline, resolver: resolver, resolveTimeline: resolveTimeline,
-                version: version, target: target, startTimecodes: startTimecodes).build()
+                version: version, target: target, eventName: eventName, startTimecodes: startTimecodes).build()
+    }
+
+    /// One event per export, so Final Cut never merges separate imports: file name plus local date and time.
+    static func eventName(for outputURL: URL, at date: Date = .now, timeZone: TimeZone = .current) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = timeZone
+        formatter.dateFormat = "yyyy-MM-dd HH-mm-ss"
+        return "\(outputURL.deletingPathExtension().lastPathComponent) \(formatter.string(from: date))"
     }
 
     private final class Builder {
@@ -163,8 +173,11 @@ enum FCPXMLExporter {
             let startTimecode: (num: Int, den: Int)
         }
 
+        private let eventName: String
+
         init(timeline: Timeline, resolver: MediaResolver, resolveTimeline: @escaping (String) -> Timeline?,
-             version: FCPXMLVersion, target: FCPXMLTarget, startTimecodes: [String: SourceTimecode]) {
+             version: FCPXMLVersion, target: FCPXMLTarget, eventName: String, startTimecodes: [String: SourceTimecode]) {
+            self.eventName = eventName
             self.timeline = timeline
             self.resolver = resolver
             self.resolveTimeline = resolveTimeline
@@ -326,7 +339,7 @@ enum FCPXMLExporter {
 
         private func libraryNode(clips: [EmittableClip]) -> FCPXMLNode {
             FCPXMLNode(name: "library", children: [
-                FCPXMLNode(name: "event", attributes: [("name", "Palmier Export")], children: [
+                FCPXMLNode(name: "event", attributes: [("name", eventName)], children: [
                     projectNode(clips: clips),
                 ]),
             ])

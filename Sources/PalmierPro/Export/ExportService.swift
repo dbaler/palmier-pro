@@ -173,7 +173,9 @@ final class ExportService {
                         try await XMLExporter.export(timeline: timeline, resolver: resolver, resolveTimeline: resolveTimeline, outputURL: stagingURL)
                     } else {
                         try await FCPXMLExporter.export(timeline: timeline, resolver: resolver, resolveTimeline: resolveTimeline,
-                                                        version: fcpxmlVersion, target: fcpxmlTarget, outputURL: stagingURL)
+                                                        version: fcpxmlVersion, target: fcpxmlTarget,
+                                                        eventName: FCPXMLExporter.eventName(for: outputURL),
+                                                        outputURL: stagingURL)
                     }
                 }
                 setProgress(1)

@@ -53,7 +53,7 @@ struct FCPXMLExporterTests {
 
     private func export(_ timeline: Timeline, resolver: MediaResolver, tmpDir: URL) async throws -> String {
         let outURL = tmpDir.appendingPathComponent("out.fcpxml")
-        try await FCPXMLExporter.export(timeline: timeline, resolver: resolver, outputURL: outURL)
+        try await FCPXMLExporter.export(timeline: timeline, resolver: resolver, eventName: "Palmier Export", outputURL: outURL)
         return try readXML(at: outURL)
     }
 
@@ -84,7 +84,7 @@ struct FCPXMLExporterTests {
         let (resolver, tmpDir) = try makeResolver(entries: [])
         let outURL = tmpDir.appendingPathComponent("v14.fcpxml")
 
-        try await FCPXMLExporter.export(timeline: timeline, resolver: resolver, version: .v1_14, outputURL: outURL)
+        try await FCPXMLExporter.export(timeline: timeline, resolver: resolver, version: .v1_14, eventName: "Palmier Export", outputURL: outURL)
 
         #expect(try readXML(at: outURL).contains("<fcpxml version=\"1.14\">"))
     }
@@ -617,6 +617,30 @@ struct FCPXMLExporterTests {
 
         #expect(xml.contains("<format id=\"r1\" name=\"FFVideoFormatRateUndefined\" frameDuration=\"1/30s\" width=\"1080\" height=\"1920\" colorSpace=\"1-1-1 (Rec. 709)\"/>"))
         #expect(xml.contains("<sequence format=\"r1\""))
+    }
+
+    @Test func eventNameUsesFileNameAndLocalDateTime() throws {
+        let url = URL(fileURLWithPath: "/tmp/Reel 3.fcpxml")
+        let date = Date(timeIntervalSince1970: 1_798_046_852)
+        let utc = try #require(TimeZone(identifier: "UTC"))
+        #expect(FCPXMLExporter.eventName(for: url, at: date, timeZone: utc) == "Reel 3 2026-12-23 17-27-32")
+        #expect(FCPXMLExporter.eventName(for: url, at: date + 1, timeZone: utc) != FCPXMLExporter.eventName(for: url, at: date, timeZone: utc))
+    }
+
+    @MainActor
+    @Test func exportServiceNamesEventAfterRealFileNotStagingFile() async throws {
+        let (resolver, tmpDir) = try makeResolver(entries: [])
+        let outURL = tmpDir.appendingPathComponent("My Reel.fcpxml")
+        let svc = ExportService()
+
+        await svc.export(timeline: Fixtures.timeline(), resolver: resolver, format: .fcpxml,
+                         resolution: .r1080p, fcpxmlTarget: .fcp, outputURL: outURL)
+
+        #expect(svc.error == nil)
+        let xml = try readXML(at: outURL)
+        let event = try #require(xml.firstMatch(of: /<event name="([^"]*)">/)).1
+        #expect(event.hasPrefix("My Reel 20"))
+        #expect(event.wholeMatch(of: /My Reel \d{4}-\d{2}-\d{2} \d{2}-\d{2}-\d{2}/) != nil)
     }
 
     @Test func finalCutVerticalSequenceAndOddSourceFormatsHaveNoMadeUpNames() throws {
