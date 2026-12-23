@@ -459,14 +459,6 @@ struct FCPXMLExporterTests {
 
     // MARK: - Source timecode
 
-    @Test func embeddedTimecodeConvertsToTimelineFrames() {
-        // 00:00:14:44 @ 50fps → 744 quanta-frames; at a 50fps timeline that's 744/50 = 372/25s.
-        let tc = SourceTimecode(frame: 744, quanta: 50, dropFrame: false)
-        #expect(tc.frames(atFPS: 50) == 744)
-        // A 25fps timeline halves it (14.88s → 372 frames).
-        #expect(tc.frames(atFPS: 25) == 372)
-    }
-
     @Test func assetAndCompoundStartCarryEmbeddedTimecode() throws {
         // Regression: for footage with an embedded running timecode, the asset (and the compound's
         // inner clip) must declare it so Resolve doesn't flag a mismatch and offset every trim.

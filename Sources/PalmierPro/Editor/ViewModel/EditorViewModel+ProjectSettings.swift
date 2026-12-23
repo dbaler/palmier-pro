@@ -132,7 +132,7 @@ extension EditorViewModel {
 
         if !timeline.settingsConfigured {
             // First clip ever — auto-detect settings silently
-            let fps = canAdoptFPS ? (firstVideo.sourceFPS.flatMap(FrameRate.init(framesPerSecond:)) ?? timeline.fps) : timeline.fps
+            let fps = canAdoptFPS ? (firstVideo.sourceFPS.flatMap(FrameRate.init(detectedRate:)) ?? timeline.fps) : timeline.fps
             let width = firstVideo.sourceWidth ?? timeline.width
             let height = firstVideo.sourceHeight ?? timeline.height
             applyTimelineSettings(fps: fps, width: width, height: height)
@@ -144,7 +144,7 @@ extension EditorViewModel {
         }
 
         // Timeline is empty but settings were previously configured — check for mismatch
-        let clipFPS = firstVideo.sourceFPS.flatMap(FrameRate.init(framesPerSecond:))
+        let clipFPS = firstVideo.sourceFPS.flatMap(FrameRate.init(detectedRate:))
         let clipWidth = firstVideo.sourceWidth
         let clipHeight = firstVideo.sourceHeight
 

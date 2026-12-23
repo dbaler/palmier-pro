@@ -126,7 +126,7 @@ extension ToolExecutor {
             notes.append("Matched timeline resolution to clip: \(width)×\(height).")
         }
 
-        if let clipFPS = assets.first(where: { $0.type == .video })?.sourceFPS.flatMap(FrameRate.init(framesPerSecond:)),
+        if let clipFPS = assets.first(where: { $0.type == .video })?.sourceFPS.flatMap(FrameRate.init(detectedRate:)),
            clipFPS != editor.timeline.fps {
             notes.append("Clip is \(clipFPS)fps but project is \(editor.timeline.fps)fps; clips placed at \(editor.timeline.fps)fps and frame counts are interpreted at \(editor.timeline.fps)fps. To conform, call set_project_settings then re-read get_timeline.")
         }

@@ -31,6 +31,21 @@ struct FrameRate: Hashable, Sendable, CustomStringConvertible {
         self.init(nominal: nominal, isNTSC: true)
     }
 
+    /// Nearest supported rate for a measured media rate; variable-rate phone clips report values like 29.98.
+    init?(detectedRate value: Double) {
+        guard value.isFinite, value >= 1, value <= 1_000 else { return nil }
+        if let exact = FrameRate(framesPerSecond: value) {
+            self = exact
+            return
+        }
+        let whole = FrameRate(nominal: Int(value.rounded()))
+        let candidates = [whole] + Self.ntscNominals.map { FrameRate(nominal: $0, isNTSC: true) }
+        guard let nearest = candidates.min(by: { abs($0.framesPerSecond - value) < abs($1.framesPerSecond - value) }),
+              abs(nearest.framesPerSecond - value) <= value * 0.01
+        else { return nil }
+        self = nearest
+    }
+
     var frameDuration: CMTime {
         isNTSC ? CMTime(value: 1001, timescale: CMTimeScale(nominal * 1000)) : CMTime(value: 1, timescale: CMTimeScale(nominal))
     }
@@ -66,7 +81,8 @@ struct FrameRate: Hashable, Sendable, CustomStringConvertible {
     var jsonValue: Any { isNTSC ? (framesPerSecond * 1000).rounded() / 1000 : nominal }
 
     var description: String {
-        isNTSC ? String(format: "%.3f", framesPerSecond).replacingOccurrences(of: ".000", with: "") : "\(nominal)"
+        guard isNTSC else { return "\(nominal)" }
+        return nominal == 24 ? "23.976" : String(format: "%.2f", framesPerSecond)
     }
 }
 

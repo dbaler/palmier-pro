@@ -23,12 +23,6 @@ struct SourceTimecode: Equatable {
     var tick: Tick? = nil
     var origin: Origin = .timecodeTrack
 
-    /// Start timecode expressed in `fps`-frame units (for a progressive source, `quanta` == `fps`).
-    func frames(atFPS fps: FrameRate) -> Int {
-        guard quanta > 0 else { return 0 }
-        return Int((Double(frame) / Double(quanta) * fps.framesPerSecond).rounded())
-    }
-
     var seconds: Double {
         let s = rationalSeconds
         return Double(s.num) / Double(s.den)
@@ -177,7 +171,7 @@ enum SourceTimingReader {
     // MARK: - BWF (bext TimeReference)
 
     /// BWF start timecode is `bext.TimeReference`: samples since midnight. Returned sample-based
-    /// (`quanta` = sample rate); `seconds`/`frames(atFPS:)` are exact, XMEML rescales for display.
+    /// (`quanta` = sample rate); `seconds` is exact, XMEML rescales for display.
     static func bwfTimecode(_ data: Data) -> SourceTimecode? {
         let magic = fourcc(data, 0)
         guard magic == "RIFF" || magic == "RF64", fourcc(data, 8) == "WAVE" else { return nil }

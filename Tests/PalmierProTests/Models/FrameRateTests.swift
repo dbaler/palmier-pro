@@ -33,6 +33,36 @@ struct FrameRateTests {
         #expect(try JSONDecoder().decode(FrameRate.self, from: data) == rate)
     }
 
+    @Test(arguments: [
+        (29.98, FrameRate(nominal: 30, isNTSC: true)),
+        (29.99, FrameRate(nominal: 30)),
+        (59.96, FrameRate(nominal: 60, isNTSC: true)),
+        (24.01, FrameRate(nominal: 24)),
+        (30.0, FrameRate(nominal: 30)),
+    ])
+    func detectedPhoneRatesSnapToNearestSupportedRate(value: Double, expected: FrameRate) {
+        #expect(FrameRate(detectedRate: value) == expected)
+    }
+
+    @Test(arguments: [27.5, 0, Double.nan])
+    func detectedRateFarFromAnySupportedRateIsRejected(value: Double) {
+        #expect(FrameRate(detectedRate: value) == nil)
+    }
+
+    @Test func savedProjectsStillRejectVariableRates() {
+        #expect(FrameRate(framesPerSecond: 29.98) == nil)
+    }
+
+    @Test(arguments: [
+        (FrameRate(nominal: 30, isNTSC: true), "29.97"),
+        (FrameRate(nominal: 60, isNTSC: true), "59.94"),
+        (FrameRate(nominal: 24, isNTSC: true), "23.976"),
+        (FrameRate(nominal: 25), "25"),
+    ])
+    func descriptionUsesStandardRateLabels(rate: FrameRate, label: String) {
+        #expect(rate.description == label)
+    }
+
     @Test func wholeRateEncodesAsInteger() throws {
         #expect(String(decoding: try JSONEncoder().encode(FrameRate(nominal: 30)), as: UTF8.self) == "30")
     }
