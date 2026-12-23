@@ -123,6 +123,13 @@ extension EditorViewModel {
         return RippleTrimPlan(durationDelta: lead, resizes: resizes, shifts: shifts, blockedAtFrame: nil)
     }
 
+    /// Length a ripple drop opens in the primary storyline; nil when the drop is not a storyline insert.
+    func storylineInsertLength(dropPlan plan: DropPlan) -> Int? {
+        guard isMagnetic, let primary = primaryStorylineTrackIndex, plan.visualTarget == .existingTrack(primary),
+              plan.audioOnlyAssets.isEmpty, plan.visualDurationFrames > 0 else { return nil }
+        return plan.visualDurationFrames
+    }
+
     /// Drag preview of a storyline insert, laid out by the same edit the drop commits.
     func storylineInsertPreview(atFrame: Int, length: Int, primary: Int) -> RippleInsertPreviewPlan? {
         guard length > 0, case .success(let tracks) = storylineLayout(StorylineLayout.Edit(map: .ripple(from: atFrame, by: length))) else { return nil }
