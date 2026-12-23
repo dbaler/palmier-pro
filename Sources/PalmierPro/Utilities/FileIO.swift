@@ -12,6 +12,11 @@ enum FileIOError: LocalizedError {
 }
 
 enum FileIO {
+    @concurrent
+    static func fileExists(at url: URL) async -> Bool {
+        FileManager.default.fileExists(atPath: url.path)
+    }
+
     nonisolated static func temporaryFileURL(pathExtension: String) -> URL {
         FileManager.default.temporaryDirectory
             .appendingPathComponent("palmier-stage-\(UUID().uuidString)")

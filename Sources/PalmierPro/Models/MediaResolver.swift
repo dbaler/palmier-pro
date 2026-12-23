@@ -61,9 +61,16 @@ final class MediaResolver: @unchecked Sendable {
 
     /// Compute the set of asset IDs whose backing file is missing on disk, from a
     /// snapshot of manifest entries + the project base path
-    static func missingAssetIds(entries: [MediaManifestEntry], projectPath: String?) -> Set<String> {
+    /// Off the caller's executor; stops early when the task is cancelled, since each check can take milliseconds on a network volume.
+    @concurrent
+    static func findMissingAssetIds(entries: [MediaManifestEntry], projectPath: String?) async -> Set<String> {
+        missingAssetIds(entries: entries, projectPath: projectPath)
+    }
+
+    nonisolated static func missingAssetIds(entries: [MediaManifestEntry], projectPath: String?) -> Set<String> {
         var missing: Set<String> = []
         for entry in entries {
+            if Task.isCancelled { break }
             let path: String?
             switch entry.source {
             case .external(let absolutePath):

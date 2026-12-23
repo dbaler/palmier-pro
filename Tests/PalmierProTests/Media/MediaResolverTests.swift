@@ -117,6 +117,22 @@ struct MediaResolverTests {
 
     // MARK: - missingAssetIds (off-main-thread offline computation)
 
+    @Test func missingMediaScanStopsWhenCancelled() async {
+        let entries = (0..<1_000).map {
+            MediaManifestEntry(id: "m\($0)", name: "m", type: .video, source: .external(absolutePath: "/nonexistent/\($0).mov"), duration: 1)
+        }
+        let (gate, open) = AsyncStream<Void>.makeStream()
+        let scan = Task {
+            for await _ in gate { break }
+            return await MediaResolver.findMissingAssetIds(entries: entries, projectPath: nil)
+        }
+        scan.cancel()
+        open.yield()
+        open.finish()
+
+        #expect(await scan.value.isEmpty)
+    }
+
     @Test func missingAssetIdsFlagsExternalMissingAndKeepsPresent() throws {
         let present = try makeTempFile()
         defer { try? FileManager.default.removeItem(at: present) }

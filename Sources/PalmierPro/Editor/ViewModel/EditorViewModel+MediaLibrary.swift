@@ -534,9 +534,7 @@ extension EditorViewModel {
         let projectPath = projectURL?.path
         missingMediaRefreshTask?.cancel()
         missingMediaRefreshTask = Task { [weak self] in
-            let missing = await Task.detached(priority: .utility) {
-                MediaResolver.missingAssetIds(entries: entries, projectPath: projectPath)
-            }.value
+            let missing = await MediaResolver.findMissingAssetIds(entries: entries, projectPath: projectPath)
             guard !Task.isCancelled else { return }
             await MainActor.run {
                 guard let self else { return }
@@ -624,8 +622,9 @@ extension EditorViewModel {
     ) async -> Bool {
         Log.project.debug("media finalize start asset=\(asset.id.prefix(8)) type=\(asset.type.rawValue)")
         let metadataLoaded = await asset.loadMetadata(includeThumbnail: !batchManifestUpdate)
+        let fileExists = await FileIO.fileExists(at: asset.url)
         guard metadataLoaded else {
-            if FileManager.default.fileExists(atPath: asset.url.path) {
+            if fileExists {
                 unprocessableMediaRefs.insert(asset.id)
             } else {
                 missingMediaRefs.insert(asset.id)
@@ -647,7 +646,7 @@ extension EditorViewModel {
             asset.generationStatus = .none
         }
         recordManifestMetadata(for: asset, batching: batchManifestUpdate)
-        if FileManager.default.fileExists(atPath: asset.url.path) {
+        if fileExists {
             missingMediaRefs.remove(asset.id)
             offlineMediaRefs.remove(asset.id)
             unprocessableMediaRefs.remove(asset.id)
