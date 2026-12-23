@@ -309,6 +309,11 @@ class VideoProject: NSDocument {
         if let protectedOriginal, url.standardizedFileURL == protectedOriginal.url {
             throw protectionError ?? CocoaError(.fileWriteNoPermission)
         }
+        // A safe save stages a full package copy, which copies every media file on exFAT and network volumes.
+        if Self.savesInPlace(saveOperation), let fileURL, Self.sameFile(url, fileURL), Self.isPackageDirectory(url) {
+            try write(to: url, ofType: typeName)
+            return
+        }
         try super.writeSafely(to: url, ofType: typeName, for: saveOperation)
     }
 
@@ -390,10 +395,19 @@ class VideoProject: NSDocument {
         return try Data(contentsOf: url, options: [.mappedIfSafe])
     }
 
+    nonisolated static func savesInPlace(_ operation: NSDocument.SaveOperationType) -> Bool {
+        operation == .saveOperation || operation == .autosaveInPlaceOperation
+    }
+
+    private nonisolated static func isPackageDirectory(_ url: URL) -> Bool {
+        var isDirectory = ObjCBool(false)
+        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory) && isDirectory.boolValue
+    }
+
+    /// Writes each file atomically, project.json last, so an interrupted save leaves the previous project readable.
     nonisolated static func writeProjectPackage(_ snapshot: ProjectPackageSnapshot, to packageURL: URL, sourceURL: URL?) throws {
         let fm = FileManager.default
         try createPackageDirectory(at: packageURL, fm: fm)
-        try snapshot.timeline.write(to: packageURL.appendingPathComponent(Project.timelineFilename), options: .atomic)
         if let manifest = snapshot.manifest {
             try manifest.write(to: packageURL.appendingPathComponent(Project.manifestFilename), options: .atomic)
         } else {
@@ -411,6 +425,7 @@ class VideoProject: NSDocument {
             at: packageURL.appendingPathComponent(Project.mediaDirectoryName, isDirectory: true),
             withIntermediateDirectories: true
         )
+        try snapshot.timeline.write(to: packageURL.appendingPathComponent(Project.timelineFilename), options: .atomic)
     }
 
     private nonisolated static func createPackageDirectory(at url: URL, fm: FileManager) throws {
@@ -437,15 +452,16 @@ class VideoProject: NSDocument {
             }
         }
         let chatURL = packageURL.appendingPathComponent(ChatSessionStore.dirName, isDirectory: true)
-        if fm.fileExists(atPath: chatURL.path) {
-            try fm.removeItem(at: chatURL)
-        }
         try fm.createDirectory(at: chatURL, withIntermediateDirectories: true)
         for file in files {
             try file.data.write(to: chatURL.appendingPathComponent(file.name, isDirectory: false), options: .atomic)
         }
         for (name, data) in preserved {
             try data.write(to: chatURL.appendingPathComponent(name, isDirectory: false), options: .atomic)
+        }
+        let kept = written.union(preserved.keys)
+        for stale in try fm.contentsOfDirectory(atPath: chatURL.path) where !kept.contains(stale) {
+            try fm.removeItem(at: chatURL.appendingPathComponent(stale, isDirectory: false))
         }
     }
 
