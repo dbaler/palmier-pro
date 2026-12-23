@@ -411,6 +411,31 @@ struct FinalCutEditingTests {
         #expect(starts(e, track: "V2") == ["b": 30])
     }
 
+    @Test func trimToolDragOnABothEdgeSelectionRolls() throws {
+        let (e, _) = storyline(fps: 30)
+        e.toolMode = .trim
+        e.selectedClipIds = ["b"]
+        e.currentFrame = 31
+        e.selectEdges(.selectBothEdges)
+
+        let pair = try #require(e.rollDragPair(clipId: "b", edge: .left))
+        #expect(pair.outgoing == "a" && pair.incoming == "b")
+        #expect(e.rollDragPair(clipId: "b", edge: .right) == nil)
+        e.toolMode = .select
+        #expect(e.rollDragPair(clipId: "b", edge: .left) == nil)
+    }
+
+    @Test func rollPreviewMatchesTheCommit() throws {
+        let (e, _) = storyline(fps: 30)
+        let preview = try #require(e.rollPreview(outgoingClipId: "a", incomingClipId: "b", delta: 5))
+
+        e.rollEdit(outgoingClipId: "a", incomingClipId: "b", delta: 5)
+
+        for resize in preview.resizes { #expect(e.clipFor(id: resize.clipId)?.durationFrames == resize.duration) }
+        for shift in preview.shifts { #expect(e.clipFor(id: shift.clipId)?.startFrame == shift.newStartFrame) }
+        #expect(preview.shifts.map(\.clipId) == ["b"])
+    }
+
     @Test func shuttleResetsWheneverPlaybackStops() {
         let (e, _) = storyline(fps: 30)
         e.isPlaying = true

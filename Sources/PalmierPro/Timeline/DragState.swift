@@ -13,6 +13,12 @@ enum DragState {
     case marquee(MarqueeDrag)
     case timelineRange(TimelineRangeDrag)
     case timelineMarker(TimelineMarkerDrag)
+    case hand(HandDrag)
+
+    struct HandDrag {
+        let startWindowPoint: NSPoint
+        let startOrigin: NSPoint
+    }
 
     struct KeyframeDrag {
         let clipId: String
@@ -91,6 +97,8 @@ enum DragState {
         /// When true, trim applies to link-group partners too.
         let propagateToLinked: Bool
         let isRipple: Bool
+        /// Outgoing and incoming clips when the drag rolls the edit instead of trimming one edge.
+        var roll: (outgoing: String, incoming: String)?
         var deltaFrames: Int = 0
     }
 

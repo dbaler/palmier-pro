@@ -211,6 +211,25 @@ final class TimelineInputController {
         let trackIndex = geometry.trackAt(y: point.y)
         editor.selectedGap = nil // re-selected below if this lands in a gap
 
+        switch editor.toolMode {
+        case .range:
+            editor.selectedTimelineMarkerIds = []
+            beginTimelineRangeSelection(at: geometry.frameAt(x: point.x))
+            view.needsDisplay = true
+            return
+        case .zoom:
+            let factor = event.modifierFlags.contains(.option) ? 1 / Zoom.toolClickFactor : Zoom.toolClickFactor
+            applyZoom(factor: factor, anchorDocX: point.x)
+            return
+        case .hand:
+            guard let scrollView = view.enclosingScrollView else { return }
+            dragState = .hand(DragState.HandDrag(startWindowPoint: event.locationInWindow, startOrigin: scrollView.contentView.bounds.origin))
+            NSCursor.closedHand.set()
+            return
+        case .select, .trim, .position, .blade:
+            break
+        }
+
         if editor.toolMode == .blade {
             editor.selectedTimelineMarkerIds = []
             if let hit = hitTestClip(at: point, trackIndex: trackIndex, geometry: geometry) {
@@ -236,9 +255,10 @@ final class TimelineInputController {
             let trimEdge = isOption ? nil : Self.trimEdge(localX: localX, clipWidth: rect.width)
             let onTrimHandle = trimEdge != nil
             let rippleTrim = onTrimHandle && editor.ripplesEdgeDrag(clipId: clip.id, shift: isShift)
+            let roll = trimEdge.flatMap { editor.rollDragPair(clipId: clip.id, edge: $0 == .left ? .left : .right) }
 
             if onTrimHandle {
-                if !editor.selectedClipIds.contains(clip.id) {
+                if roll == nil, !editor.selectedClipIds.contains(clip.id) {
                     editor.selectedClipIds = linkedOn ? editor.expandToLinkGroup([clip.id]) : [clip.id]
                 }
             } else if isShift {
@@ -300,7 +320,8 @@ final class TimelineInputController {
                     originalDuration: clip.durationFrames,
                     hasNoSourceMedia: clip.mediaType == .image || clip.mediaType == .text,
                     propagateToLinked: linkedOn,
-                    isRipple: rippleTrim
+                    isRipple: rippleTrim || roll != nil,
+                    roll: roll
                 )
                 dragState = edge == .left ? .trimLeft(drag) : .trimRight(drag)
             } else if editor.toolMode == .trim {
@@ -406,6 +427,17 @@ final class TimelineInputController {
                 rangeEndFrame = frame
             }
             editor.setTimelineRange(startFrame: drag.anchorFrame, endFrame: rangeEndFrame)
+
+        case .hand(let drag):
+            guard let scrollView = view.enclosingScrollView else { return }
+            let clip = scrollView.contentView.bounds
+            let maxX = max(0, view.bounds.width - clip.width)
+            let maxY = max(0, view.bounds.height - clip.height)
+            let x = min(maxX, max(0, drag.startOrigin.x - (event.locationInWindow.x - drag.startWindowPoint.x)))
+            let y = min(maxY, max(0, drag.startOrigin.y + (event.locationInWindow.y - drag.startWindowPoint.y)))
+            scrollView.contentView.setBoundsOrigin(NSPoint(x: x, y: y))
+            scrollView.reflectScrolledClipView(scrollView.contentView)
+            return
 
         case .timelineMarker(var drag):
             let targets = editor.snapTargets(
@@ -744,7 +776,9 @@ final class TimelineInputController {
 
         case .trimLeft(let drag):
             if drag.deltaFrames != 0 {
-                if drag.isRipple, editor.isMagnetic, editor.isOnPrimaryStoryline(drag.clipId) {
+                if let roll = drag.roll {
+                    editor.rollEdit(outgoingClipId: roll.outgoing, incomingClipId: roll.incoming, delta: drag.deltaFrames)
+                } else if drag.isRipple, editor.isMagnetic, editor.isOnPrimaryStoryline(drag.clipId) {
                     editor.storylineTrim(clipId: drag.clipId, edge: .left, delta: drag.deltaFrames)
                 } else if drag.isRipple {
                     editor.rippleTrimClip(clipId: drag.clipId, edge: .left, deltaFrames: drag.deltaFrames, propagateToLinked: drag.propagateToLinked)
@@ -760,7 +794,9 @@ final class TimelineInputController {
 
         case .trimRight(let drag):
             if drag.deltaFrames != 0 {
-                if drag.isRipple, editor.isMagnetic, editor.isOnPrimaryStoryline(drag.clipId) {
+                if let roll = drag.roll {
+                    editor.rollEdit(outgoingClipId: roll.outgoing, incomingClipId: roll.incoming, delta: drag.deltaFrames)
+                } else if drag.isRipple, editor.isMagnetic, editor.isOnPrimaryStoryline(drag.clipId) {
                     editor.storylineTrim(clipId: drag.clipId, edge: .right, delta: drag.deltaFrames)
                 } else if drag.isRipple {
                     editor.rippleTrimClip(clipId: drag.clipId, edge: .right, deltaFrames: drag.deltaFrames, propagateToLinked: drag.propagateToLinked)
@@ -817,6 +853,9 @@ final class TimelineInputController {
         case .timelineRange:
             editor.keepValidTimelineRangeOrClear()
 
+        case .hand:
+            NSCursor.openHand.set()
+
         case .timelineMarker(let drag):
             let changed = drag.adjustsDuration
                 ? drag.value.durationFrames != drag.original.durationFrames
@@ -870,6 +909,19 @@ final class TimelineInputController {
 
     func mouseMoved(with event: NSEvent, geometry: TimelineGeometry) {
         let point = view.convert(event.locationInWindow, from: nil)
+        switch editor.toolMode {
+        case .range:
+            NSCursor.crosshair.set()
+            return
+        case .zoom:
+            NSCursor.pointingHand.set()
+            return
+        case .hand:
+            NSCursor.openHand.set()
+            return
+        case .select, .trim, .position, .blade:
+            break
+        }
         let scrollOffsetY = view.enclosingScrollView?.contentView.bounds.origin.y ?? 0
 
         if TimelineMarkerRenderer.marker(

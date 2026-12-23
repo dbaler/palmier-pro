@@ -4,7 +4,7 @@ import Foundation
 /// the Keyboard Shortcuts window all read this one table.
 enum EditorCommand: String, CaseIterable, Sendable {
     // Tools
-    case selectTool, trimTool, positionTool, bladeTool
+    case selectTool, trimTool, positionTool, bladeTool, rangeTool, zoomTool, handTool
 
     // Editing
     case bladeAtPlayhead, bladeAll
@@ -54,7 +54,7 @@ enum EditorCommand: String, CaseIterable, Sendable {
 
     var group: Group {
         switch self {
-        case .selectTool, .trimTool, .positionTool, .bladeTool: .tools
+        case .selectTool, .trimTool, .positionTool, .bladeTool, .rangeTool, .zoomTool, .handTool: .tools
         case .bladeAtPlayhead, .bladeAll, .appendToStoryline, .insertAtPlayhead, .connectToStoryline,
              .overwriteAtPlayhead, .rippleDelete, .replaceWithGap, .enableDisableClip, .toggleSnapping,
              .duplicate, .pasteAsConnected, .createCompoundClip, .selectNextItem, .selectPreviousItem,
@@ -86,6 +86,9 @@ enum EditorCommand: String, CaseIterable, Sendable {
         case .trimTool: [.char("t")]
         case .positionTool: [.char("p")]
         case .bladeTool: [.char("b")]
+        case .rangeTool: [.char("r")]
+        case .zoomTool: [.char("z")]
+        case .handTool: [.char("h")]
         case .bladeAtPlayhead: [.char("b", .command)]
         case .bladeAll: [.char("b", [.command, .shift])]
         case .appendToStoryline: [.char("e")]
@@ -177,6 +180,9 @@ enum EditorCommand: String, CaseIterable, Sendable {
         case .trimTool: "SelectToolTrim"
         case .positionTool: "SelectToolPlacement"
         case .bladeTool: "SelectToolBlade"
+        case .rangeTool: "SelectToolRangeSelection"
+        case .zoomTool: "SelectToolZoom"
+        case .handTool: "SelectToolHand"
         case .bladeAtPlayhead: "BladeAtPlayhead"
         case .bladeAll: "BladeAll"
         case .appendToStoryline: "AppendWithSelectedMedia"
@@ -273,6 +279,9 @@ enum EditorCommand: String, CaseIterable, Sendable {
         case .trimTool: L10n.string("Trim Tool")
         case .positionTool: L10n.string("Position Tool")
         case .bladeTool: L10n.string("Blade Tool")
+        case .rangeTool: L10n.string("Range Selection Tool")
+        case .zoomTool: L10n.string("Zoom Tool")
+        case .handTool: L10n.string("Hand Tool")
         case .bladeAtPlayhead: L10n.string("Blade")
         case .bladeAll: L10n.string("Blade All")
         case .appendToStoryline: L10n.string("Append to Storyline")

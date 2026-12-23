@@ -22,6 +22,9 @@ struct ToolbarView: View {
                 toolModeButton("arrow.left.and.right", mode: .trim, help: EditorCommand.trimTool.tooltip)
                 toolModeButton("arrow.down.to.line", mode: .position, help: EditorCommand.positionTool.tooltip)
                 toolModeButton("scissors", mode: .blade, help: EditorCommand.bladeTool.tooltip)
+                toolModeButton("selection.pin.in.out", mode: .range, help: EditorCommand.rangeTool.tooltip)
+                toolModeButton("plus.magnifyingglass", mode: .zoom, help: EditorCommand.zoomTool.tooltip)
+                toolModeButton("hand.raised", mode: .hand, help: EditorCommand.handTool.tooltip)
             }
 
             toolbarDivider

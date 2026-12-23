@@ -8,4 +8,10 @@ enum ToolMode: CaseIterable {
     case position
     /// Click to cut clips.
     case blade
+    /// Drags a range.
+    case range
+    /// Click zooms in, Option-click zooms out.
+    case zoom
+    /// Drags to scroll the timeline.
+    case hand
 }

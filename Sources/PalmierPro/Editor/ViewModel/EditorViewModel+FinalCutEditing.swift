@@ -173,7 +173,7 @@ extension EditorViewModel {
         switch toolMode {
         case .trim: true
         case .select: shift || isOnPrimaryStoryline(clipId)
-        case .position, .blade: false
+        case .position, .blade, .range, .zoom, .hand: false
         }
     }
 
@@ -341,24 +341,53 @@ extension EditorViewModel {
 
     /// Moves the edit point between two adjacent clips without changing the overall duration.
     func rollEdit(outgoingClipId: String, incomingClipId: String, delta: Int) {
-        guard let outgoing = clipFor(id: outgoingClipId), let incoming = clipFor(id: incomingClipId),
-              outgoing.endFrame == incoming.startFrame else { return }
-        let pairs = rollPairs(outgoing: outgoing, incoming: incoming)
-        let limits = pairs.outgoing.flatMap { o in pairs.incoming.compactMap { Self.rollLimit(outgoing: o, incoming: $0, delta: delta) } }
-        guard let limit = limits.min(by: { abs($0) < abs($1) }), limit != 0 else {
+        guard let edits = rollEdits(outgoingClipId: outgoingClipId, incomingClipId: incomingClipId, delta: delta) else { return }
+        guard !edits.isEmpty else {
             refuseWithToast(StorylineLayout.Refusal.notEnoughMedia.message)
             return
         }
-        var edits: [(clipId: String, trimStartFrame: Int, trimEndFrame: Int)] = []
-        for clip in pairs.outgoing {
-            let v = trimValues(for: clip, edge: .right, delta: limit)
-            edits.append((clip.id, v.trimStart, v.trimEnd))
-        }
-        for clip in pairs.incoming {
-            let v = trimValues(for: clip, edge: .left, delta: limit)
-            edits.append((clip.id, v.trimStart, v.trimEnd))
-        }
         undo.perform("Roll Edit") { trimClips(edits) }
+    }
+
+    /// Trims for a roll of both clips and their linked partners, clamped to the tightest media limit; nil if the clips don't meet.
+    func rollEdits(outgoingClipId: String, incomingClipId: String, delta: Int) -> [(clipId: String, trimStartFrame: Int, trimEndFrame: Int)]? {
+        guard let outgoing = clipFor(id: outgoingClipId), let incoming = clipFor(id: incomingClipId),
+              outgoing.endFrame == incoming.startFrame else { return nil }
+        let pairs = rollPairs(outgoing: outgoing, incoming: incoming)
+        let limits = pairs.outgoing.flatMap { o in pairs.incoming.compactMap { Self.rollLimit(outgoing: o, incoming: $0, delta: delta) } }
+        guard let limit = limits.min(by: { abs($0) < abs($1) }), limit != 0 else { return [] }
+        return pairs.outgoing.map { clip in
+            let v = trimValues(for: clip, edge: .right, delta: limit)
+            return (clip.id, v.trimStart, v.trimEnd)
+        } + pairs.incoming.map { clip in
+            let v = trimValues(for: clip, edge: .left, delta: limit)
+            return (clip.id, v.trimStart, v.trimEnd)
+        }
+    }
+
+    /// Live drag preview of a roll, from the same trims the commit applies.
+    func rollPreview(outgoingClipId: String, incomingClipId: String, delta: Int) -> RippleTrimPlan? {
+        guard let edits = rollEdits(outgoingClipId: outgoingClipId, incomingClipId: incomingClipId, delta: delta), !edits.isEmpty else { return nil }
+        var resizes: [RippleTrimPlan.Resize] = []
+        var shifts: [ClipShift] = []
+        for e in edits {
+            guard let clip = clipFor(id: e.clipId) else { continue }
+            let headShift = e.trimStartFrame - clip.trimStartFrame
+            let tailShift = e.trimEndFrame - clip.trimEndFrame
+            let startDelta = Int((Double(headShift) / max(clip.speed, 0.001)).rounded())
+            let durationDelta = -Int((Double(headShift + tailShift) / max(clip.speed, 0.001)).rounded())
+            resizes.append(.init(clipId: clip.id, trimStart: e.trimStartFrame, trimEnd: e.trimEndFrame, duration: clip.durationFrames + durationDelta))
+            if startDelta != 0 { shifts.append(ClipShift(clipId: clip.id, newStartFrame: clip.startFrame + startDelta)) }
+        }
+        return RippleTrimPlan(durationDelta: 0, resizes: resizes, shifts: shifts, blockedAtFrame: nil)
+    }
+
+    /// The roll a Trim-tool drag on this edge starts: both edges of the edit are selected and the edge is one of them.
+    func rollDragPair(clipId: String, edge: TrimEdge) -> (outgoing: String, incoming: String)? {
+        guard toolMode == .trim, let edges = selectedEdges,
+              let outgoing = edges.outgoingClipId, let incoming = edges.incomingClipId,
+              (edge == .right && clipId == outgoing) || (edge == .left && clipId == incoming) else { return nil }
+        return (outgoing, incoming)
     }
 
     /// Largest roll toward `delta` both clips allow, keeping one frame in each.

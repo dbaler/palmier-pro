@@ -104,7 +104,7 @@ enum MainMenuBuilder {
 
     private static func clipMenu() -> NSMenuItem {
         menu(L10n.string("Clip"), items([
-            .selectTool, .trimTool, .positionTool, .bladeTool,
+            .selectTool, .trimTool, .positionTool, .bladeTool, .rangeTool, .zoomTool, .handTool,
         ]) + [nil] + items([
             .connectToStoryline, .insertAtPlayhead, .appendToStoryline, .overwriteAtPlayhead,
         ]) + [nil] + items([

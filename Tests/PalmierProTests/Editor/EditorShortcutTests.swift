@@ -8,6 +8,7 @@ struct EditorShortcutTests {
 
     nonisolated static let finalCutKeys: [(KeyChord, EditorCommand)] = [
         (.char("a"), .selectTool), (.char("t"), .trimTool), (.char("p"), .positionTool), (.char("b"), .bladeTool),
+        (.char("r"), .rangeTool), (.char("z"), .zoomTool), (.char("h"), .handTool),
         (.char("b", .command), .bladeAtPlayhead), (.char("b", [.command, .shift]), .bladeAll),
         (.char("e"), .appendToStoryline), (.char("w"), .insertAtPlayhead), (.char("q"), .connectToStoryline),
         (.char("d"), .overwriteAtPlayhead),
@@ -81,6 +82,12 @@ struct EditorShortcutTests {
         #expect(editor.toolMode == .blade)
         #expect(controller.handleKeyDown(try keyEvent("p", keyCode: 35)))
         #expect(editor.toolMode == .position)
+        #expect(controller.handleKeyDown(try keyEvent("r", keyCode: 15)))
+        #expect(editor.toolMode == .range)
+        #expect(controller.handleKeyDown(try keyEvent("z", keyCode: 6)))
+        #expect(editor.toolMode == .zoom)
+        #expect(controller.handleKeyDown(try keyEvent("h", keyCode: 4)))
+        #expect(editor.toolMode == .hand)
     }
 
     @Test func helpListsEveryKeyedCommand() {

@@ -9,6 +9,9 @@ extension EditorWindowController {
         case .trimTool: editor.toolMode = .trim
         case .positionTool: editor.toolMode = .position
         case .bladeTool: editor.toolMode = .blade
+        case .rangeTool: editor.toolMode = .range
+        case .zoomTool: editor.toolMode = .zoom
+        case .handTool: editor.toolMode = .hand
         case .bladeAtPlayhead: editor.bladeAtPlayhead()
         case .bladeAll: editor.bladeAll()
         case .appendToStoryline: editor.editIntoStoryline(.append)
@@ -97,6 +100,9 @@ extension EditorWindowController {
         case .trimTool: menuItem.state = editor.toolMode == .trim ? .on : .off
         case .positionTool: menuItem.state = editor.toolMode == .position ? .on : .off
         case .bladeTool: menuItem.state = editor.toolMode == .blade ? .on : .off
+        case .rangeTool: menuItem.state = editor.toolMode == .range ? .on : .off
+        case .zoomTool: menuItem.state = editor.toolMode == .zoom ? .on : .off
+        case .handTool: menuItem.state = editor.toolMode == .hand ? .on : .off
         case .toggleSnapping: menuItem.state = editor.snappingEnabled ? .on : .off
         case .pasteAsConnected: return editor.canPasteClips
         case .duplicate, .createCompoundClip: return !editor.selectedClipIds.isEmpty
