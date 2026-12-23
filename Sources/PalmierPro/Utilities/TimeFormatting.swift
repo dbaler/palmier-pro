@@ -29,7 +29,10 @@ private func twoDigit(_ value: Int) -> String {
 }
 
 func secondsToFrame(seconds: Double, fps: FrameRate) -> Int {
-    Int(seconds * fps.framesPerSecond)
+    let frames = seconds * fps.framesPerSecond
+    guard frames.isFinite else { return 0 }
+    // Floor with a small tolerance so seconds computed from an NTSC frame land back on that frame.
+    return Int(max(Double(Int.min / 2), min(Double(Int.max / 2), (frames + 1e-4).rounded(.down))))
 }
 
 extension Double {

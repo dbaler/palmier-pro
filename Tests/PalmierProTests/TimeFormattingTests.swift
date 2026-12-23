@@ -54,6 +54,23 @@ struct FrameSecondsConversionTests {
         // 0.4 * 30 = 12.0 → 12.
         #expect(secondsToFrame(seconds: 0.4, fps: 30) == 12)
     }
+
+    @Test(arguments: [24, 30, 60])
+    func ntscFrameSurvivesSecondsRoundTrip(nominal: Int) {
+        let fps = FrameRate(nominal: nominal, isNTSC: true)
+        let misses = (1...199_999).filter { secondsToFrame(seconds: fps.seconds(forFrames: $0), fps: fps) != $0 }
+        #expect(misses.isEmpty, "first misses: \(misses.prefix(5))")
+    }
+
+    @Test func wholeRateFrameSurvivesSecondsRoundTrip() {
+        let fps: FrameRate = 30
+        #expect((1...199_999).allSatisfy { secondsToFrame(seconds: fps.seconds(forFrames: $0), fps: fps) == $0 })
+    }
+
+    @Test(arguments: [Double.nan, .infinity, -.infinity])
+    func nonFiniteSecondsGiveFrameZero(seconds: Double) {
+        #expect(secondsToFrame(seconds: seconds, fps: 30) == 0)
+    }
 }
 
 // MARK: - Adversarial
