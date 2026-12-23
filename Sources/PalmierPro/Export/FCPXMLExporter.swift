@@ -223,6 +223,7 @@ enum FCPXMLExporter {
 
         // Emit compound resources only when referenced.
         private func markUsedCompounds(_ clips: [EmittableClip]) {
+            guard target == .resolve else { return }
             for item in clips where !redundantAudioClipIds.contains(item.clip.id) {
                 guard let i = resourceIndex[item.clip.mediaRef],
                       let compoundId = resources[i].compoundId,
@@ -414,8 +415,9 @@ enum FCPXMLExporter {
             let resource = resources[i]
             let linkedAudio = linkedAudioForVideo[clip.id]
 
-            // Resolve honors srcEnable only on ref-clips.
-            if let compoundId = resource.compoundId, linkedAudio == nil {
+            // Resolve honors srcEnable only on ref-clips. Final Cut honors it on asset-clips, and hides
+            // Stabilization and Rolling Shutter on compounds.
+            if target == .resolve, let compoundId = resource.compoundId, linkedAudio == nil {
                 let videoOnly = clip.mediaType != .audio
                 let attrs: [(String, String)] = [
                     ("ref", compoundId),
@@ -442,7 +444,7 @@ enum FCPXMLExporter {
 
             let origin = resource.startTimecode
             let visual = clip.mediaType != .audio
-            let attrs: [(String, String)] = [
+            var attrs: [(String, String)] = [
                 ("ref", resource.assetId),
                 ("name", fileName(for: resource)),
                 ("lane", "\(item.lane)"),
@@ -451,6 +453,9 @@ enum FCPXMLExporter {
                 ("duration", time(frames: clip.durationFrames)),
                 ("enabled", item.enabled ? "1" : "0"),
             ]
+            if resource.hasVideo, resource.hasAudio, linkedAudio == nil, clip.mediaType != .image {
+                attrs.append(("srcEnable", visual ? "video" : "audio"))
+            }
             let children: [FCPXMLNode?] = [
                 timeMapNode(for: clip, mediaFrames: resource.durationFrames, origin: origin),
                 visual ? cropNode(for: clip) : nil,

@@ -313,6 +313,25 @@ struct FCPXMLExporterTests {
         #expect(xml.contains("enabled=\"0\""))
     }
 
+    @Test func finalCutGetsPlainAssetClipsInsteadOfCompounds() async throws {
+        // Final Cut hides Stabilization on compounds, so a muted pair stays as two asset-clips.
+        let (resolver, _) = try makeResolver(entries: [videoEntry(id: "media-v", in: NSTemporaryDirectory(), hasAudio: true)])
+        var video = Fixtures.clip(id: "video", mediaRef: "media-v", mediaType: .video, start: 0, duration: 30, trimStart: 10)
+        var audio = Fixtures.clip(id: "audio", mediaRef: "media-v", mediaType: .audio, start: 0, duration: 30, trimStart: 10)
+        video.linkGroupId = "pair"
+        audio.linkGroupId = "pair"
+        var audioTrack = Fixtures.audioTrack(clips: [audio])
+        audioTrack.muted = true
+        let timeline = Fixtures.timeline(tracks: [Fixtures.videoTrack(clips: [video]), audioTrack])
+
+        let xml = FCPXMLExporter.render(timeline: timeline, resolver: resolver, target: .fcp)
+
+        #expect(!xml.contains("<ref-clip"))
+        #expect(!xml.contains("<media id="))
+        #expect(xml.contains("<asset-clip ref=\"asset1\" name=\"media-v.mp4\" lane=\"1\" offset=\"0s\" start=\"1/3s\" duration=\"1s\" enabled=\"1\" srcEnable=\"video\""))
+        #expect(xml.contains("<asset-clip ref=\"asset1\" name=\"media-v.mp4\" lane=\"-1\" offset=\"0s\" start=\"1/3s\" duration=\"1s\" enabled=\"0\" srcEnable=\"audio\""))
+    }
+
     @Test func visualTrackLanesPreserveTopOverBottom() async throws {
         let (resolver, tmpDir) = try makeResolver(entries: [videoEntry(id: "media-v", in: NSTemporaryDirectory())])
         let top = Fixtures.clip(id: "top", mediaRef: "media-v", start: 0, duration: 30)
