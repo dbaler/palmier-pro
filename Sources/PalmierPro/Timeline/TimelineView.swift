@@ -1008,24 +1008,24 @@ final class TimelineView: NSView, NSPopoverDelegate {
 
     // MARK: - External drag ghost clips
 
-    private func drawExternalDragGhosts(
+    struct ExternalDragGhost {
+        let clip: Clip
+        let name: String
+        let rect: NSRect
+    }
+
+    /// Ghost clips for a media-panel drag, labelled with the asset's name.
+    func externalDragGhosts(
         assets: [MediaAsset],
         segments: [String: ClosedRange<Double>],
         target: TrackDropTarget,
         frame: Int,
-        geometry geo: TimelineGeometry,
-        dirtyRect: NSRect,
-        context ctx: CGContext
-    ) {
+        geometry geo: TimelineGeometry
+    ) -> [ExternalDragGhost] {
         let h = Layout.trackHeight
         let fps = editor.timeline.fps
         let plan = editor.resolveDropPlan(cursor: target, assets: assets, atFrame: frame, segments: segments, ripple: externalDragIsRippleInsert)
-
-        struct Ghost {
-            let clip: Clip
-            let rect: NSRect
-        }
-        var ghosts: [Ghost] = []
+        var ghosts: [ExternalDragGhost] = []
 
         func trim(_ clip: inout Clip, segment: ClosedRange<Double>?) {
             guard let segment else { return }
@@ -1038,26 +1038,33 @@ final class TimelineView: NSView, NSPopoverDelegate {
             if p.hasVisual, let vt = plan.visualTarget {
                 var probe = Clip(mediaRef: p.asset.id, mediaType: p.asset.type, sourceClipType: p.asset.type, startFrame: p.startFrame, durationFrames: p.durationFrames)
                 trim(&probe, segment: segments[p.asset.id])
-                ghosts.append(Ghost(
-                    clip: probe,
-                    rect: ghostRect(target: vt, probe: probe, height: h, geo: geo)
-                ))
+                ghosts.append(ExternalDragGhost(clip: probe, name: p.asset.name, rect: ghostRect(target: vt, probe: probe, height: h, geo: geo)))
             }
             if p.hasAudio, let at = plan.audioTarget {
                 var probe = Clip(mediaRef: p.asset.id, mediaType: .audio, sourceClipType: p.asset.type, startFrame: p.startFrame, durationFrames: p.durationFrames)
                 trim(&probe, segment: segments[p.asset.id])
-                ghosts.append(Ghost(
-                    clip: probe,
-                    rect: ghostRect(target: at, probe: probe, height: h, geo: geo)
-                ))
+                ghosts.append(ExternalDragGhost(clip: probe, name: p.asset.name, rect: ghostRect(target: at, probe: probe, height: h, geo: geo)))
             }
         }
+        return ghosts
+    }
 
+    private func drawExternalDragGhosts(
+        assets: [MediaAsset],
+        segments: [String: ClosedRange<Double>],
+        target: TrackDropTarget,
+        frame: Int,
+        geometry geo: TimelineGeometry,
+        dirtyRect: NSRect,
+        context ctx: CGContext
+    ) {
+        let ghosts = externalDragGhosts(assets: assets, segments: segments, target: target, frame: frame, geometry: geo)
         for ghost in ghosts where ghost.rect.intersects(dirtyRect) {
             ClipRenderer.draw(ghost.clip, type: ghost.clip.mediaType, in: ghost.rect,
                               isSelected: true, opacity: 0.5, context: ctx,
                               cache: editor.mediaVisualCache,
                               deadAirRanges: displayedDeadAirRanges(for: ghost.clip),
+                              displayName: ClipRenderer.showsLabel(isSelected: true, in: ghost.rect) ? ghost.name : nil,
                               fps: editor.timeline.fps,
                               isMissing: editor.isClipMediaOffline(ghost.clip),
                               isGenerating: editor.isClipMediaGenerating(ghost.clip))

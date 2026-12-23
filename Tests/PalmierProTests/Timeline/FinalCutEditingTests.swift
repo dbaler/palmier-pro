@@ -129,6 +129,78 @@ struct FinalCutEditingTests {
         #expect(starts(e, track: "V1") == ["a": 0, "b": 20, "c": 50])
     }
 
+    @Test(arguments: rates)
+    func trimEndUsesTheClipUnderThePlayheadWhenTheSelectionIsElsewhere(fps: FrameRate) {
+        let (e, _) = storyline(fps: fps)
+        e.selectedClipIds = ["c"]
+        e.currentFrame = 20
+
+        e.trimEndToPlayhead()
+
+        #expect(starts(e, track: "V1") == ["a": 0, "b": 20, "c": 50])
+        #expect(e.clipFor(id: "c")?.durationFrames == 30)
+    }
+
+    @Test(arguments: rates)
+    func trimEndWithNothingSelectedTrimsTheTopmostClip(fps: FrameRate) {
+        let (e, _) = storyline(fps: fps, connected: [Fixtures.clip(id: "t", start: 10, duration: 30)])
+        e.currentFrame = 20
+
+        e.trimEndToPlayhead()
+
+        #expect(e.clipFor(id: "t")?.durationFrames == 10)
+        #expect(starts(e, track: "V1") == ["a": 0, "b": 30, "c": 60])
+    }
+
+    @Test(arguments: rates)
+    func trimEndPrefersTheSelectedClipUnderThePlayhead(fps: FrameRate) {
+        let (e, _) = storyline(fps: fps, connected: [Fixtures.clip(id: "t", start: 10, duration: 30)])
+        e.selectedClipIds = ["a"]
+        e.currentFrame = 20
+
+        e.trimEndToPlayhead()
+
+        #expect(e.clipFor(id: "a")?.durationFrames == 20)
+        #expect(e.clipFor(id: "t")?.durationFrames == 30)
+    }
+
+    @Test(arguments: rates)
+    func trimStartMovesThePlayheadToTheNewStart(fps: FrameRate) {
+        let (e, undo) = storyline(fps: fps)
+        e.selectedClipIds = ["b"]
+        e.currentFrame = 40
+
+        e.trimStartToPlayhead()
+
+        #expect(starts(e, track: "V1") == ["a": 0, "b": 30, "c": 50])
+        #expect(e.currentFrame == 30)
+        undo.undo()
+        #expect(e.clipFor(id: "b")?.durationFrames == 30)
+    }
+
+    @Test func trimStartOnAConnectedClipLeavesThePlayheadAtTheNewStart() {
+        let (e, _) = storyline(fps: 30, connected: [Fixtures.clip(id: "t", start: 10, duration: 30)])
+        e.currentFrame = 20
+
+        e.trimStartToPlayhead()
+
+        #expect(e.clipFor(id: "t")?.startFrame == 20)
+        #expect(e.currentFrame == 20)
+    }
+
+    @Test func mediaDragGhostsShowTheAssetName() {
+        let (e, _) = storyline(fps: 30)
+        let talk = MediaAsset(id: "F3A1-UUID", url: URL(fileURLWithPath: "/tmp/talk.mov"), type: .video, name: "Talk Take 2", duration: 1)
+        e.mediaAssets = [talk]
+        let view = TimelineView(editor: e)
+        let geometry = TimelineGeometry(pixelsPerFrame: 1, trackHeights: e.timeline.tracks.map(\.displayHeight))
+
+        let ghosts = view.externalDragGhosts(assets: [talk], segments: [:], target: .existingTrack(0), frame: 10, geometry: geometry)
+
+        #expect(!ghosts.isEmpty)
+        #expect(ghosts.allSatisfy { $0.name == "Talk Take 2" })
+    }
+
     private func overlaps(_ e: EditorViewModel) -> Bool {
         e.timeline.tracks.contains { track in
             let s = track.clips.sorted { $0.startFrame < $1.startFrame }

@@ -184,21 +184,35 @@ extension EditorViewModel {
         }
     }
 
+    /// Option [ and ] trim the selected clips under the playhead, else the topmost clip there, as Final Cut does.
+    private func playheadTrimTargetIds(at frame: Int) -> [String] {
+        let covers = { (id: String) in self.clipFor(id: id).map { $0.startFrame < frame && frame < $0.endFrame } ?? false }
+        let selected = selectedClipIds.isEmpty ? [] : leadEditTargetIds.filter(covers)
+        if !selected.isEmpty { return selected }
+        let topmost = timeline.tracks.lazy.compactMap { $0.clips.first { covers($0.id) }?.id }.first
+        return topmost.map { [$0] } ?? []
+    }
+
     func trimStartToPlayhead() {
         let frame = currentFrame
+        let targets = playheadTrimTargetIds(at: frame)
+        guard !targets.isEmpty else { return }
         undo.perform("Trim Start") {
-            for id in leadEditTargetIds {
-                guard let clip = clipFor(id: id), clip.startFrame < frame, frame < clip.endFrame else { continue }
+            for id in targets {
+                guard let clip = clipFor(id: id) else { continue }
                 trimEdge(clipId: id, edge: .left, delta: frame - clip.startFrame)
             }
         }
+        if let start = clipFor(id: targets[0])?.startFrame { seekToFrame(start) }
     }
 
     func trimEndToPlayhead() {
         let frame = currentFrame
+        let targets = playheadTrimTargetIds(at: frame)
+        guard !targets.isEmpty else { return }
         undo.perform("Trim End") {
-            for id in leadEditTargetIds {
-                guard let clip = clipFor(id: id), clip.startFrame < frame, frame < clip.endFrame else { continue }
+            for id in targets {
+                guard let clip = clipFor(id: id) else { continue }
                 trimEdge(clipId: id, edge: .right, delta: frame - clip.endFrame)
             }
         }
