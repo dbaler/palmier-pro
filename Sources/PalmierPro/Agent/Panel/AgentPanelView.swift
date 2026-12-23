@@ -364,7 +364,7 @@ struct AgentPanelView: View {
             return ErrorCTA(title: L10n.string("Open Settings")) {
                 SettingsWindowController.shared.show(tab: .agent)
             }
-        case .refusal, .maxTokens, .upstream:
+        case .refusal, .maxTokens, .contextWindowExceeded, .upstream:
             return nil
         }
     }
@@ -376,13 +376,17 @@ struct AgentPanelView: View {
         case .insufficientCredits(let message), .upstream(let message):
             message
         case .unavailable(let model):
-            if model.requiresPaidHostedPlan && !AccountService.shared.isPaid {
+            if model.requiresDirectAPIKey {
+                L10n.string("\(model.displayName) needs an Anthropic API key. Add one in Settings > Agent.")
+            } else if model.requiresPaidHostedPlan && !AccountService.shared.isPaid {
                 L10n.string("Subscribe or add your own API key to use this model.")
             } else {
                 model.provider.chatPresentation.unavailableMessage
             }
         case .refusal:
             L10n.string("The selected model refused this request. Revise the prompt and try again.")
+        case .contextWindowExceeded(let model):
+            L10n.string("This chat is longer than \(model.displayName) can read. Start a new chat to continue.")
         case .maxTokens(let model):
             L10n.string("The reply reached the \(model.displayName) output limit of \(model.maxOutputTokens) tokens and was cut off. Ask it to continue or to do less in one step.")
         }

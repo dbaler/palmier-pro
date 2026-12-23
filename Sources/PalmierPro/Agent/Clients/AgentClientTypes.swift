@@ -195,6 +195,7 @@ enum AgentStopReason: String, Sendable {
     case stopSequence = "stop_sequence"
     case pauseTurn = "pause_turn"
     case refusal = "refusal"
+    case contextWindowExceeded = "model_context_window_exceeded"
     case other
 }
 

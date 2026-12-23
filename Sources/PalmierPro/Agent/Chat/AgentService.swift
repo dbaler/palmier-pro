@@ -472,13 +472,14 @@ final class AgentService {
                 }
                 let stopReason = finalSnapshot.stopReason
 
-                dropEmptyAssistantTurn(id: assistantID, conversationID: conversationID)
                 if stopReason == .refusal {
-                    streamError = .refusal(chosenModel)
-                    break loop
+                    // A refused turn must not be replayed in later requests.
+                    removeAssistantTurn(id: assistantID, conversationID: conversationID)
+                } else {
+                    dropEmptyAssistantTurn(id: assistantID, conversationID: conversationID)
                 }
-                if stopReason == .maxTokens {
-                    streamError = .maxTokens(chosenModel)
+                if let error = AgentServiceError.forStop(stopReason, model: chosenModel) {
+                    streamError = error
                     break loop
                 }
                 if stopReason == .toolUse {
@@ -530,6 +531,16 @@ final class AgentService {
                   $0.id == assistantID && $0.role == .assistant
               }) else { return }
         sessions[sessionIndex].messages[messageIndex].blocks = snapshot.blocks
+        sessions[sessionIndex].updatedAt = Date()
+    }
+
+    func removeAssistantTurn(id: UUID, conversationID: UUID) {
+        if currentSessionId == conversationID {
+            messages.removeAll { $0.id == id && $0.role == .assistant }
+            return
+        }
+        guard let sessionIndex = sessions.firstIndex(where: { $0.id == conversationID }) else { return }
+        sessions[sessionIndex].messages.removeAll { $0.id == id && $0.role == .assistant }
         sessions[sessionIndex].updatedAt = Date()
     }
 

@@ -64,7 +64,18 @@ enum AgentServiceError: Error {
     case unavailable(AgentModel)
     case refusal(AgentModel)
     case maxTokens(AgentModel)
+    case contextWindowExceeded(AgentModel)
     case upstream(String)
+
+    /// The error a finished turn reports for its stop reason, or nil when the turn ended normally.
+    static func forStop(_ reason: AgentStopReason?, model: AgentModel) -> AgentServiceError? {
+        switch reason {
+        case .refusal: .refusal(model)
+        case .maxTokens: .maxTokens(model)
+        case .contextWindowExceeded: .contextWindowExceeded(model)
+        default: nil
+        }
+    }
 
     static func from(status: Int, body: String) -> AgentServiceError {
         let parsed = parseErrorEnvelope(body)

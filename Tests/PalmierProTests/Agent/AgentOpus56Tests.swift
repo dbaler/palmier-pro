@@ -76,10 +76,36 @@ struct AgentOpus56Tests {
         }
     }
 
-    @Test(arguments: [("refusal", AgentStopReason.refusal), ("max_tokens", .maxTokens), ("tool_use", .toolUse)])
+    @Test(arguments: [
+        ("refusal", AgentStopReason.refusal), ("max_tokens", .maxTokens), ("tool_use", .toolUse),
+        ("model_context_window_exceeded", .contextWindowExceeded),
+    ])
     func parserReportsStopReason(raw: String, expected: AgentStopReason) async throws {
         let events = try await parse([#"{"type":"message_delta","delta":{"stop_reason":"\#(raw)"}}"#])
         #expect(events == [.messageStop(stopReason: expected)])
+    }
+
+    @Test func contextWindowStopReportsItsOwnError() {
+        guard case .contextWindowExceeded(let model) = AgentServiceError.forStop(.contextWindowExceeded, model: .opus56) else {
+            Issue.record("expected contextWindowExceeded")
+            return
+        }
+        #expect(model == .opus56)
+        #expect(AgentServiceError.forStop(.endTurn, model: .opus56) == nil)
+    }
+
+    @MainActor
+    @Test func refusedAssistantTurnIsRemovedFromHistory() {
+        let service = AgentService()
+        let conversation = UUID()
+        service.currentSessionId = conversation
+        let user = AgentMessage(role: .user, blocks: [.text("hi")])
+        let refused = AgentMessage(role: .assistant, blocks: [.text("I can't help with that.")])
+        service.messages = [user, refused]
+
+        service.removeAssistantTurn(id: refused.id, conversationID: conversation)
+
+        #expect(service.messages.map(\.id) == [user.id])
     }
 
     @Test(arguments: ["{\"a\":", "[1,2]", "not json", ""])
