@@ -26,6 +26,12 @@ enum DroppedFieldScan {
 }
 
 /// Refusal to overwrite a project that holds fields this build would drop.
+enum ProtectedCloseChoice: Equatable, Sendable {
+    case saveAs(URL)
+    case discard
+    case cancel
+}
+
 struct ProtectedProjectError: LocalizedError, Sendable {
     let droppedFields: [String]
     let errorDescription: String?
@@ -35,6 +41,6 @@ struct ProtectedProjectError: LocalizedError, Sendable {
     init(droppedFields: [String]) {
         self.droppedFields = droppedFields
         errorDescription = L10n.string("This project was saved by a newer version of Palmier Pro, so it can't be changed here.")
-        recoverySuggestion = L10n.string("Choose File > Duplicate or Save As to keep editing in a copy. The original stays untouched.")
+        recoverySuggestion = L10n.string("Choose File > Save As to keep editing in a copy. The original stays untouched.")
     }
 }

@@ -63,10 +63,25 @@ class VideoProject: NSDocument {
     private var saveQueue: [SaveRequest] = []
     private var projectCheckpointAutosaveScheduled = false
     private var isSavingBeforeClose = false
+    var protectedCloseChoice: @MainActor (VideoProject) async -> ProtectedCloseChoice = VideoProject.askProtectedCloseChoice
+
+    var isProtectedOriginal: Bool {
+        guard let protectedOriginal else { return false }
+        return fileURL?.standardizedFileURL == protectedOriginal.url
+    }
 
     // MARK: - Persistence
 
     override class var autosavesInPlace: Bool { true }
+
+    // Autosave would only fail over and over against a protected original; edits stay in memory until Save As.
+    override func autosave(withImplicitCancellability autosavingIsImplicitlyCancellable: Bool, completionHandler: @escaping (Error?) -> Void) {
+        if isProtectedOriginal {
+            completionHandler(nil)
+            return
+        }
+        super.autosave(withImplicitCancellability: autosavingIsImplicitlyCancellable, completionHandler: completionHandler)
+    }
 
     // The save snapshot is captured on main before super.save; the encode + disk write run off-main.
     override func canAsynchronouslyWrite(to url: URL, ofType typeName: String, for saveOperation: NSDocument.SaveOperationType) -> Bool { true }
@@ -211,6 +226,11 @@ class VideoProject: NSDocument {
         isSavingBeforeClose = true
         defer { isSavingBeforeClose = false }
         let coordinator = editorViewModel.projectPackageCoordinator
+        if isProtectedOriginal, try await resolveProtectedClose() == false {
+            await coordinator.beginClosing()
+            await coordinator.waitUntilIdle()
+            return
+        }
         await coordinator.beginClosing()
         do {
             repeat {
@@ -229,6 +249,52 @@ class VideoProject: NSDocument {
         } catch {
             coordinator.cancelClosing()
             throw error
+        }
+    }
+
+    /// Returns true once edits were saved to a copy, so the normal close save continues there.
+    private func resolveProtectedClose() async throws -> Bool {
+        guard isDocumentEdited || hasUnautosavedChanges else { return false }
+        switch await protectedCloseChoice(self) {
+        case .cancel:
+            throw CocoaError(.userCancelled)
+        case .discard:
+            updateChangeCount(.changeCleared)
+            return false
+        case .saveAs(let url):
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+                save(to: url, ofType: Self.typeIdentifier, for: .saveAsOperation) { error in
+                    if let error { continuation.resume(throwing: error) } else { continuation.resume() }
+                }
+            }
+            return true
+        }
+    }
+
+    private static func askProtectedCloseChoice(_ project: VideoProject) async -> ProtectedCloseChoice {
+        let alert = NSAlert()
+        alert.messageText = L10n.string("Save your changes to a copy?")
+        alert.informativeText = L10n.string("This project was saved by a newer version of Palmier Pro, so changes can't be saved over it. Save As keeps your changes in a copy and leaves the original untouched.")
+        alert.addButton(withTitle: L10n.string("Save As…"))
+        alert.addButton(withTitle: L10n.string("Cancel"))
+        alert.addButton(withTitle: L10n.string("Discard Changes"))
+        let response: NSApplication.ModalResponse
+        if let window = project.windowControllers.first?.window {
+            response = await alert.beginSheetModal(for: window)
+        } else {
+            response = alert.runModal()
+        }
+        switch response {
+        case .alertFirstButtonReturn:
+            let panel = NSSavePanel()
+            panel.allowedContentTypes = [UTType(exportedAs: typeIdentifier)]
+            panel.directoryURL = Project.storageDirectory
+            panel.nameFieldStringValue = L10n.string("\(project.displayName ?? Project.defaultProjectName) copy")
+            return await panel.begin() == .OK ? panel.url.map(ProtectedCloseChoice.saveAs) ?? .cancel : .cancel
+        case .alertThirdButtonReturn:
+            return .discard
+        default:
+            return .cancel
         }
     }
 
