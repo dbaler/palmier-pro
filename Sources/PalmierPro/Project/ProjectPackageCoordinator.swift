@@ -8,6 +8,8 @@ final class ProjectPackageCoordinator {
     private var pendingMutations: [(id: Int, run: () -> Void, cancel: () -> Void)] = []
     private var idleWaiters: [CheckedContinuation<Void, Never>] = []
     private var isClosing = false
+    /// Set while the live package is an original from a newer app; package writes are refused.
+    var protection: ProtectedProjectError?
 
     func saveStarted() { savesInProgress += 1 }
 
@@ -30,6 +32,7 @@ final class ProjectPackageCoordinator {
 
     func beginMutation() throws {
         try Task.checkCancellation()
+        if let protection { throw protection }
         guard !isClosing else { throw CancellationError() }
         activeMutations += 1
     }
@@ -45,6 +48,7 @@ final class ProjectPackageCoordinator {
 
     func performMutation<T: Sendable>(_ operation: @escaping () throws -> T) async throws -> T {
         try Task.checkCancellation()
+        if let protection { throw protection }
         guard savesInProgress > 0 else { return try operation() }
 
         let id = nextMutationID

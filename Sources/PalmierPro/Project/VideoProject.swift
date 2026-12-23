@@ -7,6 +7,8 @@ struct ProjectPackageContents: Sendable {
     var projectFile: ProjectFile
     var manifest: MediaManifest?
     var manifestUnreadable: Bool = false
+    /// Saved fields this build would drop on write; non-empty means the package must not be overwritten.
+    var droppedFields: [String] = []
 }
 
 struct ProjectPackageSnapshot: Sendable {
@@ -41,6 +43,9 @@ class VideoProject: NSDocument {
 
     /// Decoded off-main in read(), applied on main in makeWindowControllers.
     private nonisolated(unsafe) var loadedProjectFile: ProjectFile?
+    /// Original package that holds fields from a newer app; writes to it are refused.
+    private nonisolated(unsafe) var protectedOriginal: (url: URL, fields: [String])?
+    private nonisolated(unsafe) var protectionError: ProtectedProjectError?
     private nonisolated(unsafe) var loadedManifest: MediaManifest?
 
     /// Set when media.json existed but failed to decode, so saves preserve it instead of clobbering.
@@ -74,16 +79,20 @@ class VideoProject: NSDocument {
         let doc = VideoProject()
         doc.fileURL = url
         doc.fileType = typeIdentifier
-        doc.applyLoadedContents(contents)
+        doc.applyLoadedContents(contents, from: url)
         return doc
     }
 
     override func read(from url: URL, ofType typeName: String) throws {
-        applyLoadedContents(try Self.readProjectPackage(at: url))
+        applyLoadedContents(try Self.readProjectPackage(at: url), from: url)
     }
 
-    private nonisolated func applyLoadedContents(_ contents: ProjectPackageContents) {
+    private nonisolated func applyLoadedContents(_ contents: ProjectPackageContents, from url: URL) {
         loadedProjectFile = contents.projectFile
+        protectedOriginal = contents.droppedFields.isEmpty ? nil : (url: url.standardizedFileURL, fields: contents.droppedFields)
+        if Thread.isMainThread, !contents.droppedFields.isEmpty {
+            protectionError = MainActor.assumeIsolated { ProtectedProjectError(droppedFields: contents.droppedFields) }
+        }
         loadedManifest = contents.manifest
         manifestLoadFailed = contents.manifestUnreadable
         let timelines = loadedProjectFile?.timelines ?? []
@@ -126,10 +135,21 @@ class VideoProject: NSDocument {
             manifestUnreadable = false
         }
 
+        var droppedFields = try DroppedFieldScan.keyPaths(original: data, reencoded: JSONEncoder().encode(projectFile))
+            .map { "\(Project.timelineFilename): \($0)" }
+        if let manifest, let manifestData = try optionalData(Project.manifestFilename, in: url) {
+            droppedFields += try DroppedFieldScan.keyPaths(original: manifestData, reencoded: JSONEncoder().encode(manifest))
+                .map { "\(Project.manifestFilename): \($0)" }
+        }
+        if !droppedFields.isEmpty {
+            Log.project.notice("read: newer project fields=\(droppedFields.joined(separator: ", ")); refusing to overwrite")
+        }
+
         return ProjectPackageContents(
             projectFile: projectFile,
             manifest: manifest,
-            manifestUnreadable: manifestUnreadable
+            manifestUnreadable: manifestUnreadable,
+            droppedFields: droppedFields
         )
     }
 
@@ -219,6 +239,9 @@ class VideoProject: NSDocument {
     ) throws {
         // NSDocument otherwise blocks the main thread while super prepares a safe-save directory.
         unblockUserInteraction()
+        if let protectedOriginal, url.standardizedFileURL == protectedOriginal.url {
+            throw protectionError ?? CocoaError(.fileWriteNoPermission)
+        }
         try super.writeSafely(to: url, ofType: typeName, for: saveOperation)
     }
 
@@ -413,9 +436,18 @@ class VideoProject: NSDocument {
                     defer { Telemetry.endOperation("project_url_rebase") }
                     ProjectRegistry.shared.updateURL(from: oldURL, to: newURL)
                     editorViewModel.rebaseProjectURL(from: oldURL, to: newURL)
+                    syncPackageProtection()
                 }
             }
         }
+    }
+
+    private func syncPackageProtection() {
+        if let protectedOriginal, protectionError == nil {
+            protectionError = ProtectedProjectError(droppedFields: protectedOriginal.fields)
+        }
+        let isOriginal = protectedOriginal.map { fileURL?.standardizedFileURL == $0.url } ?? false
+        editorViewModel.projectPackageCoordinator.protection = isOriginal ? protectionError : nil
     }
 
     // MARK: - Close
@@ -439,6 +471,10 @@ class VideoProject: NSDocument {
         }
         editorViewModel.undo.attach(undoManager)
         editorViewModel.projectURL = fileURL
+        syncPackageProtection()
+        if let protection = editorViewModel.projectPackageCoordinator.protection {
+            DispatchQueue.main.async { [weak self] in self?.presentError(protection) }
+        }
         editorViewModel.agentService.loadSessions(from: fileURL)
         editorViewModel.agentService.onSessionsChanged = { [weak self] in
             self?.updateChangeCount(.changeDone)
