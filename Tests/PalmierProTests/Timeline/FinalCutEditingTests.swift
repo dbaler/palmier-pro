@@ -129,6 +129,21 @@ struct FinalCutEditingTests {
         #expect(starts(e, track: "V1") == ["a": 0, "b": 20, "c": 50])
     }
 
+    @Test func blockedRippleTrimRefusesInsteadOfDoingNothing() {
+        let (e, undo) = storyline(fps: 30, connected: [
+            Fixtures.clip(id: "t1", start: 0, duration: 40),
+            Fixtures.clip(id: "t2", start: 40, duration: 20),
+        ])
+        e.selectedClipIds = ["a"]
+        e.currentFrame = 20
+
+        e.trimEndToPlayhead()
+
+        #expect(e.clipFor(id: "a")?.durationFrames == 30)
+        #expect(e.mediaPanelToast != nil)
+        #expect(!undo.canUndo)
+    }
+
     @Test(arguments: rates)
     func positionToolTrimLeavesAGap(fps: FrameRate) {
         let (e, _) = storyline(fps: fps)

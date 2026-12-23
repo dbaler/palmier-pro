@@ -76,6 +76,10 @@ extension EditorViewModel {
     func trimEdge(clipId: String, edge: TrimEdge, delta: Int) {
         guard delta != 0 else { return }
         if isMagnetic, isOnPrimaryStoryline(clipId) {
+            if planRippleTrim(clipId: clipId, edge: edge, deltaFrames: delta, propagateToLinked: true)?.blockedAtFrame != nil {
+                refuseWithToast(L10n.string("Clips on a sync-locked track have no room to ripple. Turn off sync lock on that track, or trim with the Position tool."))
+                return
+            }
             rippleTrimClip(clipId: clipId, edge: edge, deltaFrames: delta, propagateToLinked: true)
         } else {
             commitTrim(clipId: clipId, edge: edge, deltaFrames: delta, propagateToLinked: true)
