@@ -70,6 +70,14 @@ struct CompositionBuildValidationTests {
         }
     }
 
+    @Test func allDisabledTimelineKeepsItsLengthAsBlack() async throws {
+        var clip = Fixtures.clip(id: "off", start: 0, duration: 60)
+        clip.disabled = true
+        let timeline = Fixtures.timeline(fps: 30, tracks: [Fixtures.videoTrack(clips: [clip])])
+        let result = try await CompositionBuilder.build(timeline: timeline, resolveURL: { _ in nil }, renderSize: renderSize)
+        #expect(result.composition.duration == timeline.fps.time(forFrame: 60))
+    }
+
     @Test func zeroHeightThrowsInvalidTimelineError() async {
         var timeline = Fixtures.timeline()
         timeline.height = 0

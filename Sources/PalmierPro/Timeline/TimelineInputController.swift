@@ -698,6 +698,8 @@ final class TimelineInputController {
                 let primary = editor.primaryStorylineTrackIndex
                 if editor.toolMode == .select, !drag.isDuplicate, delta == 0, leadTrack == primary {
                     editor.magneticMove(clipIds: Set(resolved.map(\.participant.clipId)), toFrame: resolvedLead.frame + frameDelta)
+                } else if editor.toolMode == .select, !drag.isDuplicate {
+                    editor.storylineMove(moves)
                 } else if editor.toolMode == .select, editor.moveCollides(moves),
                           let target = drag.dropTargetTrackIndex, let type = resolvedLeadTrackType(for: drag) {
                     editor.undo.perform(newTrackActionName(count: resolved.count, isDuplicate: drag.isDuplicate)) {
@@ -738,7 +740,9 @@ final class TimelineInputController {
 
         case .trimLeft(let drag):
             if drag.deltaFrames != 0 {
-                if drag.isRipple {
+                if drag.isRipple, editor.isMagnetic, editor.isOnPrimaryStoryline(drag.clipId) {
+                    editor.storylineTrim(clipId: drag.clipId, edge: .left, delta: drag.deltaFrames)
+                } else if drag.isRipple {
                     editor.rippleTrimClip(clipId: drag.clipId, edge: .left, deltaFrames: drag.deltaFrames, propagateToLinked: drag.propagateToLinked)
                 } else {
                     editor.commitTrim(
@@ -752,7 +756,9 @@ final class TimelineInputController {
 
         case .trimRight(let drag):
             if drag.deltaFrames != 0 {
-                if drag.isRipple {
+                if drag.isRipple, editor.isMagnetic, editor.isOnPrimaryStoryline(drag.clipId) {
+                    editor.storylineTrim(clipId: drag.clipId, edge: .right, delta: drag.deltaFrames)
+                } else if drag.isRipple {
                     editor.rippleTrimClip(clipId: drag.clipId, edge: .right, deltaFrames: drag.deltaFrames, propagateToLinked: drag.propagateToLinked)
                 } else {
                     editor.commitTrim(

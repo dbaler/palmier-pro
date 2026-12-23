@@ -42,7 +42,9 @@ final class EditorViewModel {
         }
     }
     @ObservationIgnored var nonAgentTimelineMutationRevision = 0
-    var activeTimelineId: String
+    var activeTimelineId: String {
+        didSet { if activeTimelineId != oldValue { selectedEdges = nil } }
+    }
     var openTimelineIds: [String]
     @ObservationIgnored var liveViewStates: [String: TimelineViewState] = [:]
     var timelineTabRenameRequest: String?
@@ -132,13 +134,23 @@ final class EditorViewModel {
         didSet { playheadState.timelineFrame = currentFrame }
     }
     var activeFrame: Int { playheadState.timelineFrame }
-    var isPlaying: Bool = false
+    var isPlaying: Bool = false {
+        didSet { if !isPlaying { shuttleStep = 0 } }
+    }
     private(set) var playbackRate: PreviewPlaybackRate = .normal
-    var selectedClipIds: Set<String> = []
+    var selectedClipIds: Set<String> = [] {
+        didSet { if !selectedClipIds.isEmpty { selectedEdges = nil } }
+    }
     var isMarqueeSelecting: Bool = false
-    var selectedGap: GapSelection?
-    var selectedTimelineRange: TimelineRangeSelection?
-    var selectedTimelineMarkerIds: Set<String> = []
+    var selectedGap: GapSelection? {
+        didSet { if selectedGap != nil { selectedEdges = nil } }
+    }
+    var selectedTimelineRange: TimelineRangeSelection? {
+        didSet { if selectedTimelineRange != nil { selectedEdges = nil } }
+    }
+    var selectedTimelineMarkerIds: Set<String> = [] {
+        didSet { if !selectedTimelineMarkerIds.isEmpty { selectedEdges = nil } }
+    }
     var timelineMarkerPreview: TimelineMarker?
     var selectedMediaAssetIds: Set<String> = []
     var selectedFolderIds: Set<String> = []
@@ -532,6 +544,7 @@ final class EditorViewModel {
 
     func notifyTimelineChanged(refreshVisuals: Bool = true) {
         selectedTimelineMarkerIds.formIntersection(timeline.markers.map(\.id))
+        if undo.isUndoingOrRedoing { selectedEdges = nil } else { pruneSelectedEdges() }
         guard undo.isRegistrationEnabled else { return }
         enhancePendingDenoises()
         requestPendingStabilizationAnalyses()

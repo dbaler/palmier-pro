@@ -48,6 +48,7 @@ enum CompositionBuilder {
             try await $0.loadTracks(withMediaType: $1)
         }
     ) async throws -> CompositionResult {
+        let fullFrames = timeline.totalFrames
         let timeline = timeline.withoutDisabledClips
         let resolveTimeline: @Sendable (String) -> Timeline? = { resolveTimeline($0)?.withoutDisabledClips }
         Log.preview.info("build fps=\(timeline.fps) size=\(timeline.width)x\(timeline.height) tracks=\(timeline.tracks.count)")
@@ -85,7 +86,7 @@ enum CompositionBuilder {
 
         // Opaque black background layer (bottommost) for full timeline
         let lastVideoEnd = ctx.trackMappings.filter(\.isVideo).map(\.endTime).max() ?? .zero
-        let desiredDuration = max(ctx.fps.time(forFrame: timeline.totalFrames), lastVideoEnd)
+        let desiredDuration = max(ctx.fps.time(forFrame: fullFrames), lastVideoEnd)
         if desiredDuration > .zero {
             if let mapping = try await insertBlackBackground(
                 composition: ctx.composition,

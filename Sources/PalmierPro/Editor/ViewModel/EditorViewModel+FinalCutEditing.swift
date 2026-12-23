@@ -76,13 +76,80 @@ extension EditorViewModel {
     func trimEdge(clipId: String, edge: TrimEdge, delta: Int) {
         guard delta != 0 else { return }
         if isMagnetic, isOnPrimaryStoryline(clipId) {
-            if planRippleTrim(clipId: clipId, edge: edge, deltaFrames: delta, propagateToLinked: true)?.blockedAtFrame != nil {
-                refuseWithToast(L10n.string("Clips on a sync-locked track have no room to ripple. Turn off sync lock on that track, or trim with the Position tool."))
-                return
-            }
-            rippleTrimClip(clipId: clipId, edge: edge, deltaFrames: delta, propagateToLinked: true)
+            storylineTrim(clipId: clipId, edge: edge, delta: delta)
         } else {
             commitTrim(clipId: clipId, edge: edge, deltaFrames: delta, propagateToLinked: true)
+        }
+    }
+
+    /// Ripple trims a primary storyline clip; connected clips follow and the layout never refuses for room.
+    func storylineTrim(clipId: String, edge: TrimEdge, delta: Int) {
+        switch storylineTrimEdit(clipId: clipId, edge: edge, delta: delta) {
+        case .success(let edit): applyStorylineEdit(edit, actionName: "Ripple Trim")
+        case .failure(let refusal): refuseWithToast(refusal.message)
+        }
+    }
+
+    /// The layout edit for a ripple trim of a primary clip, clamped to the media every trimmed clip has.
+    func storylineTrimEdit(clipId: String, edge: TrimEdge, delta: Int) -> Result<StorylineLayout.Edit, StorylineLayout.Refusal> {
+        guard let lead = clipFor(id: clipId) else { return .failure(.nothingToMove) }
+        let targets = rippleTrimTargets(clipId: clipId, edge: edge, propagateToLinked: true)
+        var durationDelta = targets.map { rippleTrimDurationDelta(for: $0, edge: edge, delta: delta) }
+            .min { abs($0) < abs($1) } ?? 0
+        if durationDelta < 0 { durationDelta = max(durationDelta, -(targets.map { $0.durationFrames - 1 }.min() ?? 0)) }
+        guard durationDelta != 0 else { return .failure(.notEnoughMedia) }
+        var edit = StorylineLayout.Edit(map: StorylineLayout.trimming(lead.startFrame..<lead.endFrame, edge: edge, durationDelta: durationDelta))
+        for clip in targets {
+            let fields = trimValues(for: clip, edge: edge, delta: edge == .right ? durationDelta : -durationDelta)
+            edit.resized[clip.id] = .init(trimStart: fields.trimStart, trimEnd: fields.trimEnd, duration: clip.durationFrames + durationDelta)
+            edit.shifts[clip.id] = 0
+        }
+        return .success(edit)
+    }
+
+    /// Live drag preview of a storyline ripple trim, laid out by the same function the commit uses.
+    func storylineTrimPreview(clipId: String, edge: TrimEdge, delta: Int) -> RippleTrimPlan? {
+        guard delta != 0, case .success(let edit) = storylineTrimEdit(clipId: clipId, edge: edge, delta: delta),
+              case .success(let tracks) = storylineLayout(edit) else { return nil }
+        let before = Dictionary(timeline.tracks.flatMap(\.clips).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        var shifts: [ClipShift] = []
+        var resizes: [RippleTrimPlan.Resize] = []
+        for clip in tracks.flatMap(\.clips) {
+            guard let old = before[clip.id] else { continue }
+            if clip.startFrame != old.startFrame { shifts.append(ClipShift(clipId: clip.id, newStartFrame: clip.startFrame)) }
+            if let r = edit.resized[clip.id] { resizes.append(.init(clipId: clip.id, trimStart: r.trimStart, trimEnd: r.trimEnd, duration: r.duration)) }
+        }
+        let lead = edit.resized[clipId].map { $0.duration - (before[clipId]?.durationFrames ?? 0) } ?? 0
+        return RippleTrimPlan(durationDelta: lead, resizes: resizes, shifts: shifts, blockedAtFrame: nil)
+    }
+
+    /// Tracks after `edit`, or the refusal; shared by commits and live drag previews.
+    func storylineLayout(_ edit: StorylineLayout.Edit) -> Result<[Track], StorylineLayout.Refusal> {
+        guard let primary = primaryStorylineTrackIndex else { return .failure(.nothingToMove) }
+        do { return .success(try StorylineLayout.apply(edit, to: timeline.tracks, primaryIndex: primary)) }
+        catch { return .failure(error) }
+    }
+
+    /// Commits a storyline edit as one undo step, rippling markers by the same map; refuses with a toast.
+    @discardableResult
+    func applyStorylineEdit(_ edit: StorylineLayout.Edit, actionName: String) -> Bool {
+        switch storylineLayout(edit) {
+        case .failure(let refusal):
+            refuseWithToast(refusal.message)
+            return false
+        case .success(let tracks):
+            guard tracks != timeline.tracks else { return false }
+            let markers = timeline.markers.map { marker -> TimelineMarker in
+                var marker = marker
+                marker.startFrame = edit.map.frame(marker.startFrame)
+                return marker
+            }
+            withTimelineSwap(actionName: actionName) {
+                timeline.tracks = tracks
+                applyRippledMarkers(markers)
+            }
+            pruneSelectedEdges()
+            return true
         }
     }
 
@@ -159,17 +226,80 @@ extension EditorViewModel {
         selectedClipIds = []
     }
 
+    /// Drops a selected edge whose clip is gone, and a roll whose clips no longer meet.
+    func pruneSelectedEdges() {
+        guard var edges = selectedEdges else { return }
+        let outgoing = edges.outgoingClipId.flatMap(clipFor(id:))
+        let incoming = edges.incomingClipId.flatMap(clipFor(id:))
+        if outgoing == nil { edges.outgoingClipId = nil }
+        if incoming == nil { edges.incomingClipId = nil }
+        if let outgoing, let incoming, outgoing.endFrame != incoming.startFrame { edges = EdgeSelection() }
+        selectedEdges = edges.outgoingClipId == nil && edges.incomingClipId == nil ? nil : edges
+    }
+
     /// Nudges selected edges (trim or roll), else moves selected clips, by `frames`.
+    /// With the Select tool a primary clip slides between its neighbours; elsewhere a collision moves to a free track.
     func nudge(by frames: Int) {
         if let edges = selectedEdges {
             moveEdges(edges, by: frames)
-        } else if !selectedClipIds.isEmpty {
-            let moves: [(clipId: String, toTrack: Int, toFrame: Int)] = selectedClipIds.compactMap { id in
-                findClip(id: id).map { (id, $0.trackIndex, timeline.tracks[$0.trackIndex].clips[$0.clipIndex].startFrame + frames) }
-            }
-            guard moves.allSatisfy({ $0.toFrame >= 0 }) else { return }
-            moveClips(moves)
+            return
         }
+        let ids = expandToLinkGroup(selectedClipIds)
+        guard !ids.isEmpty, let primary = primaryStorylineTrackIndex else { return }
+        let primaryClips = timeline.tracks[primary].clips.filter { ids.contains($0.id) }.sorted { $0.startFrame < $1.startFrame }
+        if isMagnetic, !primaryClips.isEmpty {
+            switch slideEdit(primaryClips, by: frames) {
+            case .success(let edit): applyStorylineEdit(edit, actionName: "Slide")
+            case .failure(let refusal): refuseWithToast(refusal.message)
+            }
+            return
+        }
+        guard timeline.tracks.flatMap(\.clips).allSatisfy({ !ids.contains($0.id) || $0.startFrame + frames >= 0 }) else { return }
+        if !isMagnetic {
+            moveClips(timeline.tracks.enumerated().flatMap { ti, track in
+                track.clips.filter { ids.contains($0.id) }.map { (clipId: $0.id, toTrack: ti, toFrame: $0.startFrame + frames) }
+            })
+            return
+        }
+        var edit = StorylineLayout.Edit()
+        for id in ids { edit.shifts[id] = frames }
+        applyStorylineEdit(edit, actionName: "Nudge")
+    }
+
+    /// Final Cut slide: adjacent primary clips move by `frames`, the neighbours on each side absorb it.
+    func slideEdit(_ clips: [Clip], by frames: Int) -> Result<StorylineLayout.Edit, StorylineLayout.Refusal> {
+        guard let primary = primaryStorylineTrackIndex, let first = clips.first, let last = clips.last else { return .failure(.nothingToMove) }
+        for (a, b) in zip(clips, clips.dropFirst()) where a.endFrame != b.startFrame { return .failure(.notAdjacent) }
+        let track = timeline.tracks[primary].clips
+        let before = track.first { $0.endFrame == first.startFrame }
+        let after = track.first { $0.startFrame == last.endFrame }
+        let roomBefore = first.startFrame - (track.filter { $0.endFrame <= first.startFrame }.map(\.endFrame).max() ?? 0)
+        let roomAfter = (track.filter { $0.startFrame >= last.endFrame }.map(\.startFrame).min() ?? Int.max) - last.endFrame
+        var edit = StorylineLayout.Edit()
+        edit.map = StorylineLayout.RippleMap(segments: [.init(range: first.startFrame..<last.endFrame, shift: frames)])
+        func resize(_ clip: Clip, edge: TrimEdge, delta: Int) -> Bool {
+            for c in [clip] + linkedPartnerIds(of: clip.id).compactMap(clipFor(id:)) {
+                let durationDelta = rippleTrimDurationDelta(for: c, edge: edge, delta: delta)
+                let wanted = edge == .right ? delta : -delta
+                guard durationDelta == wanted, c.durationFrames + durationDelta >= 1 else { return false }
+                let fields = trimValues(for: c, edge: edge, delta: delta)
+                edit.resized[c.id] = .init(trimStart: fields.trimStart, trimEnd: fields.trimEnd, duration: c.durationFrames + durationDelta)
+                edit.shifts[c.id] = edge == .left ? delta : 0
+            }
+            return true
+        }
+        if frames > 0 {
+            if let after { guard resize(after, edge: .left, delta: frames) else { return .failure(.notEnoughMedia) } }
+            else if roomAfter < frames { return .failure(.notEnoughMedia) }
+            if let before, !resize(before, edge: .right, delta: frames) { return .failure(.notEnoughMedia) }
+            if let after { edit.map.segments.append(.init(range: after.startFrame..<(after.startFrame + frames), shift: 0, clamp: (after.startFrame + frames)...(after.startFrame + frames))) }
+        } else {
+            if let before { guard resize(before, edge: .right, delta: frames) else { return .failure(.notEnoughMedia) } }
+            else if roomBefore < -frames { return .failure(.notEnoughMedia) }
+            if let after, !resize(after, edge: .left, delta: frames) { return .failure(.notEnoughMedia) }
+            if let before { edit.map.segments.append(.init(range: (before.endFrame + frames)..<before.endFrame, shift: 0, clamp: (before.endFrame + frames - 1)...(before.endFrame + frames - 1))) }
+        }
+        return .success(edit)
     }
 
     func extendEditToPlayhead() {
@@ -197,10 +327,13 @@ extension EditorViewModel {
     /// Moves the edit point between two adjacent clips without changing the overall duration.
     func rollEdit(outgoingClipId: String, incomingClipId: String, delta: Int) {
         guard let outgoing = clipFor(id: outgoingClipId), let incoming = clipFor(id: incomingClipId),
-              outgoing.endFrame == incoming.startFrame,
-              let limit = Self.rollLimit(outgoing: outgoing, incoming: incoming, delta: delta),
-              limit != 0 else { return }
+              outgoing.endFrame == incoming.startFrame else { return }
         let pairs = rollPairs(outgoing: outgoing, incoming: incoming)
+        let limits = pairs.outgoing.flatMap { o in pairs.incoming.compactMap { Self.rollLimit(outgoing: o, incoming: $0, delta: delta) } }
+        guard let limit = limits.min(by: { abs($0) < abs($1) }), limit != 0 else {
+            refuseWithToast(StorylineLayout.Refusal.notEnoughMedia.message)
+            return
+        }
         var edits: [(clipId: String, trimStartFrame: Int, trimEndFrame: Int)] = []
         for clip in pairs.outgoing {
             let v = trimValues(for: clip, edge: .right, delta: limit)
@@ -234,34 +367,26 @@ extension EditorViewModel {
 
     // MARK: - Delete
 
-    /// Final Cut Delete: primary storyline clips close up with the clips connected inside them; other clips lift out.
+    /// Final Cut Delete: primary clips close up and take the clips connected inside them; other selected clips lift out.
     func deleteSelectionClosingGaps() {
         let ids = expandToLinkGroup(selectedClipIds)
         guard !ids.isEmpty else { return }
-        guard let primary = primaryStorylineTrackIndex else {
+        guard let primary = primaryStorylineTrackIndex,
+              case let primaryClips = timeline.tracks[primary].clips.filter({ ids.contains($0.id) }),
+              !primaryClips.isEmpty else {
             removeClips(ids: ids)
             return
         }
-        let primaryClips = timeline.tracks[primary].clips.filter { ids.contains($0.id) }
-        guard !primaryClips.isEmpty else {
-            removeClips(ids: ids)
-            return
-        }
-        var rippleIds = expandToLinkGroup(Set(primaryClips.map(\.id)))
+        var removed = ids
         for clip in primaryClips {
-            for (ti, track) in timeline.tracks.enumerated() where ti != primary {
+            for (ti, track) in timeline.tracks.enumerated() where ti != primary && track.syncLocked {
                 for c in track.clips where c.startFrame >= clip.startFrame && c.endFrame <= clip.endFrame {
-                    rippleIds.formUnion(expandToLinkGroup([c.id]))
+                    removed.formUnion(expandToLinkGroup([c.id]))
                 }
             }
         }
-        let lifted = ids.subtracting(rippleIds)
-        undo.perform("Delete") {
-            if !lifted.isEmpty { removeClips(ids: lifted, prune: false) }
-            selectedClipIds = rippleIds
-            rippleDeleteSelectedClips()
-        }
-        selectedClipIds = []
+        let edit = StorylineLayout.Edit(map: StorylineLayout.closing(primaryClips.map { $0.startFrame..<$0.endFrame }), removed: removed)
+        if applyStorylineEdit(edit, actionName: "Delete") { selectedClipIds = [] }
     }
 
     func replaceSelectionWithGap() {
@@ -406,10 +531,9 @@ extension EditorViewModel {
                 let end = timeline.tracks[primary].endFrame
                 placeDroppedAssets(assets, cursor: .existingTrack(primary), atFrame: end, segments: segments, ripple: false)
             case .insert:
-                if let straddler = primaryClip(at: frame), straddler.startFrame < frame {
-                    splitClip(clipId: straddler.id, atFrame: frame)
-                }
-                placeDroppedAssets(assets, cursor: .existingTrack(primary), atFrame: frame, segments: segments, ripple: true)
+                let length = assets.reduce(0) { $0 + clipDurationFrames(for: $1, segment: segments[$1.id]) }
+                guard openStorylineSpace(at: frame, length: length) else { return }
+                placeDroppedAssets(assets, cursor: .existingTrack(primary), atFrame: frame, segments: segments, ripple: false)
             case .overwrite:
                 placeDroppedAssets(assets, cursor: .existingTrack(primary), atFrame: frame, segments: segments, ripple: false)
             case .connect:
@@ -418,6 +542,25 @@ extension EditorViewModel {
                 placeDroppedAssets(assets, cursor: track, atFrame: frame, segments: segments, ripple: false)
             }
         }
+    }
+
+    /// Splits the primary clip under `frame` and ripples everything from there by `length`; refuses multicam.
+    @discardableResult
+    func openStorylineSpace(at frame: Int, length: Int) -> Bool {
+        guard length > 0 else { return false }
+        if let straddler = primaryClip(at: frame), straddler.startFrame < frame {
+            guard straddler.multicamGroupId == nil else {
+                refuseWithToast(StorylineLayout.Refusal.multicam.message)
+                return false
+            }
+            splitClip(clipId: straddler.id, atFrame: frame)
+        }
+        if case .failure(let refusal) = storylineLayout(StorylineLayout.Edit(map: .ripple(from: frame, by: length))) {
+            refuseWithToast(refusal.message)
+            return false
+        }
+        applyStorylineEdit(StorylineLayout.Edit(map: .ripple(from: frame, by: length)), actionName: "Insert")
+        return true
     }
 
     /// The lowest track above the primary storyline with room, else a new one just above it.
@@ -470,6 +613,7 @@ extension EditorViewModel {
     // MARK: - Playback
 
     func shuttle(forward: Bool) {
+        if isPlaying, shuttleStep == 0 { shuttleStep = forward ? 1 : 0 }
         let step = forward ? (shuttleStep > 0 ? min(shuttleStep * 2, 8) : 1) : (shuttleStep < 0 ? max(shuttleStep * 2, -8) : -1)
         guard let videoEngine else { return }
         if videoEngine.shuttle(rate: Float(step)) {
@@ -562,23 +706,72 @@ extension EditorViewModel {
 }
 
 extension EditorViewModel {
-    /// Moves primary storyline clips to the nearest edit point, closing the hole they leave; refuses unsafe cases.
+    /// Moves primary storyline clips to the nearest edit point, closing the hole they leave.
     func magneticMove(clipIds: Set<String>, toFrame: Int) {
         guard let primary = primaryStorylineTrackIndex else { return }
-        let shifting = Set(timeline.tracks.enumerated().filter { $0.offset == primary || $0.element.syncLocked }.map(\.element.id))
-        if let reason = multicamManualRippleViolation(shiftingTrackIds: shifting, atFrame: toFrame) {
-            refuseWithToast(reason)
-            return
-        }
         do {
-            let tracks = try MagneticStoryline.move(tracks: timeline.tracks, primaryIndex: primary, clipIds: clipIds, toFrame: toFrame)
-            guard tracks != timeline.tracks else { return }
-            withTimelineSwap(actionName: clipIds.count == 1 ? "Move Clip" : "Move Clips") {
-                timeline.tracks = tracks
-            }
+            guard let edit = try StorylineLayout.move(tracks: timeline.tracks, primaryIndex: primary, clipIds: clipIds, toFrame: toFrame) else { return }
+            applyStorylineEdit(edit, actionName: clipIds.count == 1 ? "Move Clip" : "Move Clips")
         } catch {
             refuseWithToast(error.message)
         }
+    }
+
+    /// Select-tool drag: clips leaving the primary storyline close their hole and take their connected clips along,
+    /// clips dropped onto it are inserted at the nearest edit point, and any other collision moves to a free track.
+    func storylineMove(_ moves: [(clipId: String, toTrack: Int, toFrame: Int)]) {
+        guard let primary = primaryStorylineTrackIndex, !moves.isEmpty else { return }
+        if let reason = multicamMoveViolation(moves: moves) {
+            refuseWithToast(reason)
+            return
+        }
+        let original = timeline.tracks
+        let trackIds = original.map(\.id)
+        let movingIds = Set(moves.map(\.clipId))
+        var moving: [(clip: Clip, track: String)] = []
+        for move in moves {
+            guard var clip = clipFor(id: move.clipId), original.indices.contains(move.toTrack) else { return }
+            clip.startFrame = move.toFrame
+            moving.append((clip, trackIds[move.toTrack]))
+        }
+        let lifted = original[primary].clips.filter { movingIds.contains($0.id) }
+        let landing = moves.filter { $0.toTrack == primary && !lifted.map(\.id).contains($0.clipId) }
+        var base = original
+        for ti in base.indices { base[ti].clips.removeAll { movingIds.contains($0.id) } }
+        var edit = StorylineLayout.Edit()
+        if !lifted.isEmpty {
+            let delta = (moves.first { $0.clipId == lifted[0].id }?.toFrame ?? lifted[0].startFrame) - lifted[0].startFrame
+            edit.map = StorylineLayout.closing(lifted.map { $0.startFrame..<$0.endFrame })
+            for clip in lifted {
+                for (ti, track) in original.enumerated() where ti != primary && track.syncLocked {
+                    for c in track.clips where !movingIds.contains(c.id) && clip.startFrame <= c.startFrame && c.startFrame < clip.endFrame {
+                        edit.shifts[c.id] = delta
+                    }
+                }
+            }
+        }
+        do {
+            base = try StorylineLayout.apply(edit, to: base, primaryIndex: primary)
+            if let first = landing.min(by: { $0.toFrame < $1.toFrame }) {
+                let span = landing.compactMap { m in moving.first { $0.clip.id == m.clipId }.map { $0.clip.endFrame } }.max()! - first.toFrame
+                let boundaries = Set(base[primary].clips.flatMap { [$0.startFrame, $0.endFrame] } + [0])
+                let point = boundaries.min { abs($0 - first.toFrame) < abs($1 - first.toFrame) }!
+                base = try StorylineLayout.apply(StorylineLayout.Edit(map: .ripple(from: point, by: span)), to: base, primaryIndex: primary)
+                for i in moving.indices { moving[i].clip.startFrame += point - first.toFrame }
+            }
+        } catch {
+            refuseWithToast(error.message)
+            return
+        }
+        for entry in moving {
+            guard let ti = base.firstIndex(where: { $0.id == entry.track }) else { return }
+            base[ti].clips.append(entry.clip)
+            base[ti].clips.sort { $0.startFrame < $1.startFrame }
+        }
+        let primaryNow = base.firstIndex { $0.id == trackIds[primary] } ?? primary
+        let tracks = StorylineLayout.resolveOverlaps(base, primaryIndex: primaryNow, changed: movingIds)
+        guard tracks != original else { return }
+        withTimelineSwap(actionName: moves.count == 1 ? "Move Clip" : "Move Clips") { timeline.tracks = tracks }
     }
 
     /// Whether moving the clips onto `toTrack` at their new frames would cover any clip that isn't moving.

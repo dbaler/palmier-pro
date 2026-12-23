@@ -11,6 +11,8 @@ final class EditorUndo {
         self.manager = manager
     }
 
+    var isUndoingOrRedoing: Bool { manager.map { $0.isUndoing || $0.isRedoing } ?? false }
+
     func perform<T>(_ actionName: String, _ work: () throws -> T) rethrows -> T {
         guard let manager, !manager.isUndoing, !manager.isRedoing else {
             return try work()

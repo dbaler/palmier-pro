@@ -129,17 +129,71 @@ struct FinalCutEditingTests {
         #expect(starts(e, track: "V1") == ["a": 0, "b": 20, "c": 50])
     }
 
-    @Test func blockedRippleTrimRefusesInsteadOfDoingNothing() {
-        let (e, undo) = storyline(fps: 30, connected: [
+    private func overlaps(_ e: EditorViewModel) -> Bool {
+        e.timeline.tracks.contains { track in
+            let s = track.clips.sorted { $0.startFrame < $1.startFrame }
+            return zip(s, s.dropFirst()).contains { $0.endFrame > $1.startFrame }
+        }
+    }
+
+    @Test(arguments: rates)
+    func rippleTrimMovesConnectedClipsInsteadOfRefusing(fps: FrameRate) {
+        let (e, undo) = storyline(fps: fps, connected: [
             Fixtures.clip(id: "t1", start: 0, duration: 40),
             Fixtures.clip(id: "t2", start: 40, duration: 20),
         ])
+        let before = e.timeline
         e.selectedClipIds = ["a"]
         e.currentFrame = 20
 
         e.trimEndToPlayhead()
 
-        #expect(e.clipFor(id: "a")?.durationFrames == 30)
+        #expect(e.clipFor(id: "a")?.durationFrames == 20)
+        #expect(e.clipFor(id: "t1")?.startFrame == 0)
+        #expect(e.clipFor(id: "t2")?.startFrame == 30)
+        #expect(e.clipFor(id: "t2")?.durationFrames == 20)
+        #expect(!overlaps(e))
+        #expect(e.mediaPanelToast == nil)
+        undo.undo()
+        #expect(e.timeline == before)
+    }
+
+    @Test(arguments: rates)
+    func leftTrimKeepsConnectedClipsOnTheirPictureAndClampsTrimmedOnes(fps: FrameRate) {
+        let (e, _) = storyline(fps: fps, connected: [
+            Fixtures.clip(id: "early", start: 32, duration: 4),
+            Fixtures.clip(id: "late", start: 50, duration: 4),
+        ])
+
+        e.trimEdge(clipId: "b", edge: .left, delta: 10)
+
+        #expect(e.clipFor(id: "b")?.startFrame == 30)
+        #expect(e.clipFor(id: "b")?.durationFrames == 20)
+        #expect(e.clipFor(id: "early")?.startFrame == 30)
+        #expect(e.clipFor(id: "late")?.startFrame == 40)
+        #expect(e.clipFor(id: "c")?.startFrame == 50)
+    }
+
+    @Test func rippleTrimLeavesTracksWithSyncLockOff() {
+        let (e, _) = storyline(fps: 30, connected: [Fixtures.clip(id: "t", start: 70, duration: 10)])
+        e.timeline.tracks[0].syncLocked = false
+
+        e.trimEdge(clipId: "a", edge: .right, delta: -10)
+
+        #expect(e.clipFor(id: "c")?.startFrame == 50)
+        #expect(e.clipFor(id: "t")?.startFrame == 70)
+    }
+
+    @Test func rippleTrimRefusesASplitMulticamGroup() {
+        var angle = Fixtures.clip(id: "angle", start: 60, duration: 30)
+        angle.multicamGroupId = "mc"
+        let (e, undo) = storyline(fps: 30, connected: [angle])
+        e.timeline.tracks[0].syncLocked = false
+        e.timeline.tracks[1].clips[2].multicamGroupId = "mc"
+
+        e.trimEdge(clipId: "b", edge: .right, delta: -10)
+
+        #expect(e.clipFor(id: "b")?.durationFrames == 30)
         #expect(e.mediaPanelToast != nil)
         #expect(!undo.canUndo)
     }
@@ -216,33 +270,139 @@ struct FinalCutEditingTests {
 
     @Test func magneticMoveRefusesNonAdjacentClips() {
         let (e, _) = storyline(fps: 30)
-        #expect(throws: MagneticStoryline.Refusal.notAdjacent) {
-            try MagneticStoryline.move(tracks: e.timeline.tracks, primaryIndex: 1, clipIds: ["a", "c"], toFrame: 90)
+        #expect(throws: StorylineLayout.Refusal.notAdjacent) {
+            try StorylineLayout.move(tracks: e.timeline.tracks, primaryIndex: 1, clipIds: ["a", "c"], toFrame: 90)
         }
     }
 
-    @Test func magneticMoveRefusesAClipSpanningTheEdit() {
-        let music = Fixtures.clip(id: "music", mediaType: .audio, start: 20, duration: 20)
-        var tracks = storyline(fps: 30).0.timeline.tracks
-        tracks.append(Fixtures.audioTrack(clips: [music]))
-        #expect(throws: MagneticStoryline.Refusal.clipSpansEdit(trackIndex: 2)) {
-            try MagneticStoryline.move(tracks: tracks, primaryIndex: 1, clipIds: ["b"], toFrame: 90)
-        }
+    @Test func magneticMoveLeavesAMusicBedSpanningTheEdit() {
+        let (e, _) = storyline(fps: 30)
+        e.timeline.tracks.append(Fixtures.audioTrack(clips: [Fixtures.clip(id: "music", mediaType: .audio, start: 20, duration: 20)]))
+
+        e.magneticMove(clipIds: ["b"], toFrame: 90)
+
+        #expect(starts(e, track: "V1") == ["a": 0, "c": 30, "b": 60])
+        #expect(e.clipFor(id: "music")?.startFrame == 20)
+        #expect(e.mediaPanelToast == nil)
     }
 
-    @Test func connectedClipThatCollidesMovesToAFreeTrack() throws {
+    @Test func connectedClipThatCollidesMovesToANewTrack() throws {
         let title = Fixtures.clip(id: "title", start: 0, duration: 10)
         let blocker = Fixtures.clip(id: "blocker", start: 60, duration: 30)
-        var tracks = storyline(fps: 30, connected: [title]).0.timeline.tracks
-        tracks[0].syncLocked = false
-        tracks[0].clips.append(blocker)
+        let tracks = storyline(fps: 30, connected: [title, blocker]).0.timeline.tracks
+        let edit = StorylineLayout.Edit(shifts: ["title": 60])
 
-        let result = try MagneticStoryline.move(tracks: tracks, primaryIndex: 1, clipIds: ["a"], toFrame: 90)
+        let result = try StorylineLayout.apply(edit, to: tracks, primaryIndex: 1)
 
+        #expect(result.count == 3)
+        #expect(result[2].clips.map(\.id) == ["a", "b", "c"])
         let titleTrack = try #require(result.firstIndex { $0.clips.contains { $0.id == "title" } })
-        #expect(result[titleTrack].clips.first { $0.id == "title" }?.startFrame == 60)
-        #expect(!result[titleTrack].clips.contains { $0.id == "blocker" })
-        #expect(result.flatMap(\.clips).count == 5)
+        #expect(result[titleTrack].clips.map(\.id) == ["title"])
+        #expect(result.flatMap(\.clips).first { $0.id == "blocker" }?.startFrame == 60)
+    }
+
+    @Test(arguments: rates)
+    func deleteKeepsConnectedClipsOverLaterClipsInSync(fps: FrameRate) {
+        let (e, _) = storyline(fps: fps, connected: [Fixtures.clip(id: "title", start: 65, duration: 10)])
+        e.selectedClipIds = ["b"]
+
+        e.deleteSelectionClosingGaps()
+
+        #expect(e.clipFor(id: "c")?.startFrame == 30)
+        #expect(e.clipFor(id: "title")?.startFrame == 35)
+    }
+
+    @Test func refusedDeleteRemovesNothing() {
+        var angle = Fixtures.clip(id: "angle", start: 30, duration: 30)
+        angle.multicamGroupId = "mc"
+        let (e, undo) = storyline(fps: 30, connected: [Fixtures.clip(id: "lifted", start: 70, duration: 5)])
+        e.timeline.tracks.append(Fixtures.audioTrack(clips: [angle]))
+        e.timeline.tracks[0].syncLocked = false
+        e.timeline.tracks[1].clips[1].multicamGroupId = "mc"
+        e.timeline.tracks[2].syncLocked = false
+        let before = e.timeline
+        e.selectedClipIds = ["lifted", "b"]
+
+        e.deleteSelectionClosingGaps()
+
+        #expect(e.timeline == before)
+        #expect(!undo.canUndo)
+    }
+
+    @Test func nudgeOffThePrimaryMovesACollisionToAFreeTrack() {
+        let (e, _) = storyline(fps: 30, connected: [
+            Fixtures.clip(id: "t1", start: 0, duration: 10),
+            Fixtures.clip(id: "t2", start: 10, duration: 10),
+        ])
+        e.selectedClipIds = ["t1"]
+
+        e.nudge(by: 5)
+
+        #expect(e.clipFor(id: "t1")?.startFrame == 5)
+        #expect(e.clipFor(id: "t1")?.durationFrames == 10)
+        #expect(e.clipFor(id: "t2")?.durationFrames == 10)
+        #expect(!overlaps(e))
+    }
+
+    @Test(arguments: rates)
+    func nudgeOnThePrimarySlidesBetweenNeighbours(fps: FrameRate) {
+        let (e, _) = storyline(fps: fps)
+        e.selectedClipIds = ["b"]
+
+        e.nudge(by: 5)
+
+        #expect(e.clipFor(id: "a")?.durationFrames == 35)
+        #expect(e.clipFor(id: "b")?.startFrame == 35)
+        #expect(e.clipFor(id: "c")?.startFrame == 65)
+        #expect(e.clipFor(id: "c")?.durationFrames == 25)
+        #expect(track(e, "V1").endFrame == 90)
+    }
+
+    @Test func rollUsesTheTightestLimitOfLinkedPartners() {
+        let (e, _) = storyline(fps: 30)
+        e.timeline.tracks[1].clips[0].linkGroupId = "la"
+        e.timeline.tracks.append(Fixtures.audioTrack(clips: [
+            { var c = Fixtures.clip(id: "aa", mediaType: .audio, start: 0, duration: 30, trimEnd: 2); c.linkGroupId = "la"; return c }(),
+        ]))
+
+        e.rollEdit(outgoingClipId: "a", incomingClipId: "b", delta: 10)
+
+        #expect(e.clipFor(id: "a")?.durationFrames == 32)
+        #expect(e.clipFor(id: "aa")?.durationFrames == 32)
+    }
+
+    @Test func shuttleResetsWheneverPlaybackStops() {
+        let (e, _) = storyline(fps: 30)
+        e.isPlaying = true
+        e.shuttleStep = 4
+
+        e.isPlaying = false
+
+        #expect(e.shuttleStep == 0)
+    }
+
+    @Test func clipSelectionClearsSelectedEdges() {
+        let (e, _) = storyline(fps: 30)
+        e.selectedClipIds = ["b"]
+        e.currentFrame = 31
+        e.selectEdges(.selectBothEdges)
+        #expect(e.selectedEdges != nil)
+
+        e.selectedClipIds = ["c"]
+
+        #expect(e.selectedEdges == nil)
+    }
+
+    @Test func undoClearsSelectedEdges() {
+        let (e, undo) = storyline(fps: 30)
+        e.trimEdge(clipId: "a", edge: .right, delta: -5)
+        e.selectedClipIds = ["b"]
+        e.currentFrame = 26
+        e.selectEdges(.selectBothEdges)
+
+        undo.undo()
+
+        #expect(e.selectedEdges == nil)
     }
 
     @Test(arguments: rates)

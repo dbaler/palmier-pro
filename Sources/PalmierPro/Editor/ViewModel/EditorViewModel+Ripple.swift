@@ -164,7 +164,7 @@ extension EditorViewModel {
     }
 
     /// Timeline delta from a ripple trim of `clip` by `delta` frames.
-    private func rippleTrimDurationDelta(for clip: Clip, edge: TrimEdge, delta: Int) -> Int {
+    func rippleTrimDurationDelta(for clip: Clip, edge: TrimEdge, delta: Int) -> Int {
         let fields = trimValues(for: clip, edge: edge, delta: delta)
         let sourceShift = (fields.trimStart - clip.trimStartFrame) + (fields.trimEnd - clip.trimEndFrame)
         return -Int((Double(sourceShift) / clip.speed).rounded())
@@ -232,7 +232,7 @@ extension EditorViewModel {
         return applied
     }
 
-    private func applyRippledMarkers(_ next: [TimelineMarker]) {
+    func applyRippledMarkers(_ next: [TimelineMarker]) {
         guard rippleTimelineMarkers, next != timeline.markers else { return }
         timeline.markers = next
         timelineMarkerPreview = nil
