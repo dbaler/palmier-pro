@@ -107,6 +107,7 @@ extension ToolExecutor {
             editor: editor,
             overwrite: overwrite
         )
+        try await authorizeAgentFileWrite(to: outputURL, operation: "export_project")
 
         switch mode {
         case .video:

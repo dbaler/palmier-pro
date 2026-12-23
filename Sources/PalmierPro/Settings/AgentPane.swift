@@ -3,11 +3,15 @@ import SwiftUI
 
 struct AgentPane: View {
     @Bindable private var appState = AppState.shared
+    @AppStorage(AgentFileAccessMode.defaultsKey) private var fileAccess: AgentFileAccessMode = .default
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.xxl) {
             SettingsSection(title: L10n.string("AI Chat")) {
                 apiKeySection
+            }
+            SettingsSection(title: L10n.string("File Access")) {
+                fileAccessSection
             }
             SettingsSection(title: L10n.string("Integrations")) {
                 mcpSection
@@ -23,6 +27,40 @@ struct AgentPane: View {
                 .fixedSize(horizontal: false, vertical: true)
             APIKeySettingRow(provider: .anthropic)
             APIKeySettingRow(provider: .openAI)
+        }
+    }
+
+    private var fileAccessSection: some View {
+        VStack(alignment: .leading, spacing: AppTheme.Spacing.smMd) {
+            HStack {
+                Text(L10n.string("Agents can write files to"))
+                    .font(.system(size: AppTheme.FontSize.md, weight: AppTheme.FontWeight.medium))
+                    .foregroundStyle(AppTheme.Text.primaryColor)
+                Spacer(minLength: AppTheme.Spacing.lg)
+                Picker(String(), selection: $fileAccess) {
+                    ForEach(AgentFileAccessMode.allCases) { mode in
+                        Text(L10n.string(key: mode.labelKey)).tag(mode)
+                    }
+                }
+                .labelsHidden()
+                .fixedSize()
+                .accessibilityLabel(L10n.string("File Access"))
+            }
+            Text(fileAccessDescription)
+                .font(.system(size: AppTheme.FontSize.sm))
+                .foregroundStyle(AppTheme.Text.tertiaryColor)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private var fileAccessDescription: String {
+        switch fileAccess {
+        case .readOnly:
+            L10n.string("AI chat and MCP clients can read and edit timelines but can't export, import, capture frames, generate media, or create projects.")
+        case .localDisk:
+            L10n.string("Agents can write to this Mac's internal disk. External drives, network volumes, and cloud storage folders are read-only for agents.")
+        case .fullDisk:
+            L10n.string("Agents can write anywhere you can, including external drives, network volumes, and cloud storage folders.")
         }
     }
 

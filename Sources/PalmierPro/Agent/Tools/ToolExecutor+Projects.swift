@@ -89,6 +89,7 @@ extension ToolExecutor {
         let settingsArgs = args.filter { ["fps", "aspectRatio", "quality"].contains($0.key) }
         let settings = try settingsArgs.isEmpty ? nil : validateProjectSettings(settingsArgs)
         let resolvedSettings = try settings?.resolve(for: Timeline())
+        try await authorizeAgentFileWrite(to: Project.storageDirectory, operation: "manage_project action='create'")
         let doc = try await AppState.shared.createProject(named: name)
         bindProject(doc)
         if let resolvedSettings {

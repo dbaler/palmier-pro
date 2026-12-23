@@ -2,6 +2,7 @@ import Foundation
 
 extension ToolExecutor {
     func manageSkills(_ args: [String: Any]) async throws -> ToolResult {
+        try await authorizeAgentFileWrite(to: SkillStore.directory, operation: "manage_skills")
         guard let action = args.string("action") else {
             throw ToolError("manage_skills.action: expected one of: create, update, remove")
         }

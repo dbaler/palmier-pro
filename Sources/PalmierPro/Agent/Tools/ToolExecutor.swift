@@ -166,6 +166,9 @@ final class ToolExecutor {
         )
         do {
             let resolved = try expandingIdPrefixes(in: args, editor: editor)
+            if tool.writesIntoProjectPackage, let projectURL = editor.projectURL {
+                try await authorizeAgentFileWrite(to: projectURL, operation: tool.rawValue)
+            }
             readRevision = editor.beginAgentTimelineRead(
                 timelineReadActivity(for: tool, args: resolved, editor: editor)
             )
