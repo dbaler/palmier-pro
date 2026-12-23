@@ -323,6 +323,7 @@ final class TimelineView: NSView, NSPopoverDelegate {
         }
         syncAgentActivityLayers()
         drawGapSelection(geometry: geo, context: ctx)
+        drawSelectedEdges(geometry: geo, context: ctx)
         syncGeneratingClipOverlays(geometry: geo)
 
         if let assets = externalDragAssets, !assets.isEmpty, let target = externalDropTarget {
@@ -940,6 +941,21 @@ final class TimelineView: NSView, NSPopoverDelegate {
             ctx.addLine(to: CGPoint(x: x, y: Double(scrollOffset.y + geo.rulerHeight)))
         }
         ctx.strokePath()
+    }
+
+    /// Final Cut edit selection: a bracket on each selected clip edge.
+    private func drawSelectedEdges(geometry geo: TimelineGeometry, context ctx: CGContext) {
+        guard let edges = editor.selectedEdges else { return }
+        let marks: [(id: String, isOutgoing: Bool)] = [edges.outgoingClipId.map { ($0, true) }, edges.incomingClipId.map { ($0, false) }].compactMap { $0 }
+        let width = AppTheme.BorderWidth.thick * 2
+        ctx.setFillColor(AppTheme.Accent.timecodeNSColor.cgColor)
+        for mark in marks {
+            guard let loc = editor.findClip(id: mark.id) else { continue }
+            let clip = editor.timeline.tracks[loc.trackIndex].clips[loc.clipIndex]
+            let rect = clipDisplayRects[clip.id] ?? geo.clipRect(for: clip, trackIndex: loc.trackIndex)
+            let x = mark.isOutgoing ? rect.maxX - width : rect.minX
+            ctx.fill(NSRect(x: x, y: rect.minY, width: width, height: rect.height))
+        }
     }
 
     private func drawGapSelection(geometry geo: TimelineGeometry, context ctx: CGContext) {

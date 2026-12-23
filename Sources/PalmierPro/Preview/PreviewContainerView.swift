@@ -806,6 +806,12 @@ struct PreviewContainerView: View {
                 Capsule()
                     .fill(AppTheme.Interaction.fill(AppTheme.Opacity.soft))
                     .frame(height: barHeight)
+                if let marked = sourceRangeFraction(durationFrames: duration) {
+                    Rectangle()
+                        .fill(AppTheme.Accent.timecodeColor.opacity(AppTheme.Opacity.prominent))
+                        .frame(width: max(AppTheme.BorderWidth.medium, (marked.upperBound - marked.lowerBound) * geo.size.width), height: barHeight)
+                        .offset(x: marked.lowerBound * geo.size.width)
+                }
                 PreviewScrubProgress(
                     isTimeline: isTimeline,
                     durationFrames: duration,
@@ -865,6 +871,15 @@ struct PreviewContainerView: View {
     }
 
     // MARK: - Transport helpers
+
+    /// The I/O range marked in this source tab as fractions of the bar; an open end runs to the edge.
+    private func sourceRangeFraction(durationFrames: Int) -> ClosedRange<CGFloat>? {
+        guard !isTimeline, durationFrames > 0, let range = editor.sourceRange, range.assetId == editor.activeSourceAssetId,
+              range.startFrame != nil || range.endFrame != nil else { return nil }
+        let start = CGFloat(range.startFrame ?? 0) / CGFloat(durationFrames)
+        let end = CGFloat(range.endFrame ?? durationFrames) / CGFloat(durationFrames)
+        return min(start, 1)...min(max(end, start), 1)
+    }
 
     private var playheadFrame: Int {
         isTimeline ? editor.playheadState.timelineFrame : editor.playheadState.sourceFrame
