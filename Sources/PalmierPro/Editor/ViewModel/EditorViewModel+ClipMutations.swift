@@ -697,34 +697,6 @@ extension EditorViewModel {
 
     // MARK: - Playhead-relative operations
 
-    func splitAtPlayhead() {
-        for id in selectedClipIds {
-            splitClip(clipId: id, atFrame: currentFrame)
-        }
-    }
-
-    func trimStartToPlayhead() {
-        for id in selectedClipIds {
-            guard let loc = findClip(id: id) else { continue }
-            let clip = timeline.tracks[loc.trackIndex].clips[loc.clipIndex]
-            guard currentFrame > clip.startFrame && currentFrame < clip.endFrame else { continue }
-            let delta = currentFrame - clip.startFrame
-            let sourceDelta = Int((Double(delta) * clip.speed).rounded())
-            trimClips([(clipId: id, trimStartFrame: clip.trimStartFrame + sourceDelta, trimEndFrame: clip.trimEndFrame)])
-        }
-    }
-
-    func trimEndToPlayhead() {
-        for id in selectedClipIds {
-            guard let loc = findClip(id: id) else { continue }
-            let clip = timeline.tracks[loc.trackIndex].clips[loc.clipIndex]
-            guard currentFrame > clip.startFrame && currentFrame < clip.endFrame else { continue }
-            let delta = clip.endFrame - currentFrame
-            let sourceDelta = Int((Double(delta) * clip.speed).rounded())
-            trimClips([(clipId: id, trimStartFrame: clip.trimStartFrame, trimEndFrame: clip.trimEndFrame + sourceDelta)])
-        }
-    }
-
     func deleteSelectedClips() {
         removeClips(ids: selectedClipIds)
     }

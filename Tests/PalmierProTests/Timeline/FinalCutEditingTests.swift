@@ -1,0 +1,282 @@
+import Foundation
+import Testing
+@testable import PalmierPro
+
+@Suite("Final Cut editing")
+@MainActor
+struct FinalCutEditingTests {
+    nonisolated static let rates: [FrameRate] = [30, FrameRate(nominal: 30, isNTSC: true)]
+
+    private func editor(fps: FrameRate, _ tracks: [Track]) -> (EditorViewModel, UndoManager) {
+        let e = EditorViewModel()
+        let undo = UndoManager()
+        e.undo.attach(undo)
+        e.timeline = Fixtures.timeline(fps: fps, tracks: tracks)
+        return (e, undo)
+    }
+
+    private func storyline(fps: FrameRate, connected: [Clip] = []) -> (EditorViewModel, UndoManager) {
+        editor(fps: fps, [
+            Fixtures.videoTrack(id: "V2", clips: connected),
+            Fixtures.videoTrack(id: "V1", clips: [
+                Fixtures.clip(id: "a", start: 0, duration: 30, trimEnd: 60),
+                Fixtures.clip(id: "b", start: 30, duration: 30, trimStart: 30, trimEnd: 30),
+                Fixtures.clip(id: "c", start: 60, duration: 30, trimStart: 30),
+            ]),
+        ])
+    }
+
+    private func asset(_ id: String = "new", seconds: Double = 1) -> MediaAsset {
+        MediaAsset(id: id, url: URL(fileURLWithPath: "/tmp/\(id).png"), type: .image, name: id, duration: seconds)
+    }
+
+    private func track(_ e: EditorViewModel, _ id: String) -> Track {
+        e.timeline.tracks.first { $0.id == id }!
+    }
+
+    private func starts(_ e: EditorViewModel, track: String) -> [String: Int] {
+        Dictionary(uniqueKeysWithValues: e.timeline.tracks.first { $0.id == track }!.clips.map { ($0.id, $0.startFrame) })
+    }
+
+    @Test func primaryStorylineIsTheBottomVisualTrack() {
+        let (e, _) = storyline(fps: 30)
+        #expect(e.timeline.primaryStorylineTrackIndex == 1)
+    }
+
+    @Test(arguments: rates)
+    func appendAddsAfterTheLastPrimaryClip(fps: FrameRate) {
+        let (e, _) = storyline(fps: fps)
+        let image = asset()
+        e.mediaAssets = [image]
+        e.selectedMediaAssetIds = [image.id]
+
+        e.editIntoStoryline(.append)
+
+        let added = track(e, "V1").clips.first { $0.mediaRef == image.id }
+        #expect(added?.startFrame == 90)
+    }
+
+    @Test(arguments: rates)
+    func insertSplitsAtThePlayheadAndPushesLaterClips(fps: FrameRate) {
+        let (e, _) = storyline(fps: fps)
+        let image = asset()
+        e.mediaAssets = [image]
+        e.selectedMediaAssetIds = [image.id]
+        e.currentFrame = 45
+        let length = e.clipDurationFrames(for: image, segment: nil)
+
+        e.editIntoStoryline(.insert)
+
+        let clips = track(e, "V1").clips
+        #expect(clips.first { $0.mediaRef == image.id }?.startFrame == 45)
+        #expect(clips.first { $0.id == "c" }?.startFrame == 60 + length)
+        #expect(clips.contains { $0.id != "b" && $0.startFrame == 45 + length && $0.mediaRef == "media-1" })
+    }
+
+    @Test(arguments: rates)
+    func connectPlacesAboveThePrimaryStorylineWithoutMovingIt(fps: FrameRate) {
+        let (e, _) = storyline(fps: fps)
+        let image = asset()
+        e.mediaAssets = [image]
+        e.selectedMediaAssetIds = [image.id]
+        e.currentFrame = 10
+
+        e.editIntoStoryline(.connect)
+
+        #expect(e.timeline.tracks[0].clips.first?.startFrame == 10)
+        #expect(starts(e, track: "V1") == ["a": 0, "b": 30, "c": 60])
+    }
+
+    @Test(arguments: rates)
+    func overwriteReplacesWithoutRippling(fps: FrameRate) {
+        let (e, _) = storyline(fps: fps)
+        let image = asset()
+        e.mediaAssets = [image]
+        e.selectedMediaAssetIds = [image.id]
+        e.currentFrame = 30
+
+        e.editIntoStoryline(.overwrite)
+
+        let clips = track(e, "V1").clips
+        #expect(clips.first { $0.mediaRef == image.id }?.startFrame == 30)
+        #expect(clips.first { $0.id == "c" }?.startFrame ?? 60 >= 60)
+        #expect(track(e, "V1").endFrame == 90)
+    }
+
+    @Test(arguments: rates)
+    func sourceRangeLimitsTheEdit(fps: FrameRate) {
+        let (e, _) = storyline(fps: fps)
+        let video = MediaAsset(id: "src", url: URL(fileURLWithPath: "/tmp/src.mov"), type: .video, name: "src", duration: 10)
+        e.mediaAssets = [video]
+        e.selectedMediaAssetIds = [video.id]
+        e.sourceRange = SourceRangeSelection(assetId: "src", startFrame: 30, endFrame: 45)
+
+        e.editIntoStoryline(.append)
+
+        let added = track(e, "V1").clips.first { $0.mediaRef == "src" }
+        #expect(added?.startFrame == 90)
+        #expect(added?.durationFrames == 15)
+    }
+
+    @Test(arguments: rates)
+    func trimEndRipplesThePrimaryStoryline(fps: FrameRate) {
+        let (e, _) = storyline(fps: fps)
+        e.selectedClipIds = ["a"]
+        e.currentFrame = 20
+
+        e.trimEndToPlayhead()
+
+        #expect(starts(e, track: "V1") == ["a": 0, "b": 20, "c": 50])
+    }
+
+    @Test(arguments: rates)
+    func positionToolTrimLeavesAGap(fps: FrameRate) {
+        let (e, _) = storyline(fps: fps)
+        e.toolMode = .position
+        e.selectedClipIds = ["a"]
+        e.currentFrame = 20
+
+        e.trimEndToPlayhead()
+
+        #expect(starts(e, track: "V1") == ["a": 0, "b": 30, "c": 60])
+        #expect(e.clipFor(id: "a")?.durationFrames == 20)
+    }
+
+    @Test(arguments: rates)
+    func rollMovesTheEditPointAndKeepsTheLength(fps: FrameRate) {
+        let (e, _) = storyline(fps: fps)
+
+        e.rollEdit(outgoingClipId: "a", incomingClipId: "b", delta: 5)
+
+        #expect(e.clipFor(id: "a")?.durationFrames == 35)
+        #expect(e.clipFor(id: "b")?.startFrame == 35)
+        #expect(e.clipFor(id: "b")?.durationFrames == 25)
+        #expect(track(e, "V1").endFrame == 90)
+    }
+
+    @Test func rollStopsAtSourceMedia() {
+        let a = Fixtures.clip(id: "a", start: 0, duration: 30, trimEnd: 3)
+        let b = Fixtures.clip(id: "b", start: 30, duration: 30, trimStart: 30)
+        #expect(EditorViewModel.rollLimit(outgoing: a, incoming: b, delta: 10) == 3)
+        #expect(EditorViewModel.rollLimit(outgoing: a, incoming: b, delta: -40) == -29)
+    }
+
+    @Test(arguments: rates)
+    func nudgeWithBothEdgesRolls(fps: FrameRate) {
+        let (e, _) = storyline(fps: fps)
+        e.selectedClipIds = ["b"]
+        e.currentFrame = 31
+
+        e.selectEdges(.selectBothEdges)
+        e.nudge(by: -1)
+
+        #expect(e.clipFor(id: "a")?.durationFrames == 29)
+        #expect(e.clipFor(id: "b")?.startFrame == 29)
+    }
+
+    @Test(arguments: rates)
+    func magneticMoveCarriesConnectedClips(fps: FrameRate) {
+        let title = Fixtures.clip(id: "title", start: 5, duration: 10)
+        let (e, _) = storyline(fps: fps, connected: [title])
+
+        e.magneticMove(clipIds: ["a"], toFrame: 88)
+
+        #expect(starts(e, track: "V1") == ["b": 0, "c": 30, "a": 60])
+        #expect(e.clipFor(id: "title")?.startFrame == 65)
+    }
+
+    @Test(arguments: rates)
+    func magneticMoveUndoesInOneStep(fps: FrameRate) {
+        let (e, undo) = storyline(fps: fps)
+        let before = e.timeline
+
+        e.magneticMove(clipIds: ["c"], toFrame: 0)
+        #expect(starts(e, track: "V1") == ["c": 0, "a": 30, "b": 60])
+
+        undo.undo()
+        #expect(e.timeline == before)
+        undo.redo()
+        #expect(starts(e, track: "V1") == ["c": 0, "a": 30, "b": 60])
+    }
+
+    @Test func magneticMoveRefusesNonAdjacentClips() {
+        let (e, _) = storyline(fps: 30)
+        #expect(throws: MagneticStoryline.Refusal.notAdjacent) {
+            try MagneticStoryline.move(tracks: e.timeline.tracks, primaryIndex: 1, clipIds: ["a", "c"], toFrame: 90)
+        }
+    }
+
+    @Test func magneticMoveRefusesAClipSpanningTheEdit() {
+        let music = Fixtures.clip(id: "music", mediaType: .audio, start: 20, duration: 20)
+        var tracks = storyline(fps: 30).0.timeline.tracks
+        tracks.append(Fixtures.audioTrack(clips: [music]))
+        #expect(throws: MagneticStoryline.Refusal.clipSpansEdit(trackIndex: 2)) {
+            try MagneticStoryline.move(tracks: tracks, primaryIndex: 1, clipIds: ["b"], toFrame: 90)
+        }
+    }
+
+    @Test func connectedClipThatCollidesMovesToAFreeTrack() throws {
+        let title = Fixtures.clip(id: "title", start: 0, duration: 10)
+        let blocker = Fixtures.clip(id: "blocker", start: 60, duration: 30)
+        var tracks = storyline(fps: 30, connected: [title]).0.timeline.tracks
+        tracks[0].syncLocked = false
+        tracks[0].clips.append(blocker)
+
+        let result = try MagneticStoryline.move(tracks: tracks, primaryIndex: 1, clipIds: ["a"], toFrame: 90)
+
+        let titleTrack = try #require(result.firstIndex { $0.clips.contains { $0.id == "title" } })
+        #expect(result[titleTrack].clips.first { $0.id == "title" }?.startFrame == 60)
+        #expect(!result[titleTrack].clips.contains { $0.id == "blocker" })
+        #expect(result.flatMap(\.clips).count == 5)
+    }
+
+    @Test(arguments: rates)
+    func deleteClosesTheGapAndShiftDeleteLeavesIt(fps: FrameRate) {
+        let (e, _) = storyline(fps: fps)
+        e.selectedClipIds = ["b"]
+        e.replaceSelectionWithGap()
+        #expect(starts(e, track: "V1") == ["a": 0, "c": 60])
+
+        let (f, _) = storyline(fps: fps)
+        f.selectedClipIds = ["b"]
+        f.deleteSelectionClosingGaps()
+        #expect(starts(f, track: "V1") == ["a": 0, "c": 30])
+    }
+
+    @Test(arguments: rates)
+    func bladeWithoutSelectionCutsThePrimaryClip(fps: FrameRate) {
+        let (e, _) = storyline(fps: fps)
+        e.currentFrame = 40
+        e.bladeAtPlayhead()
+        #expect(track(e, "V1").clips.count == 4)
+    }
+
+    @Test func disableToggleIsAbsentFromTheFileWhenEnabled() throws {
+        let (e, _) = storyline(fps: 30)
+        e.selectedClipIds = ["a"]
+        e.toggleSelectedClipsEnabled()
+        #expect(e.clipFor(id: "a")?.isEnabled == false)
+        #expect(e.timeline.withoutDisabledClips.tracks[1].clips.map(\.id) == ["b", "c"])
+
+        e.toggleSelectedClipsEnabled()
+        let json = String(decoding: try JSONEncoder().encode(e.clipFor(id: "a")!), as: UTF8.self)
+        #expect(!json.contains("disabled"))
+    }
+
+    @Test func disabledClipRoundTripsThroughTheProjectFile() throws {
+        var clip = Fixtures.clip(id: "a", start: 0, duration: 30)
+        clip.disabled = true
+        let decoded = try JSONDecoder().decode(Clip.self, from: JSONEncoder().encode(clip))
+        #expect(decoded.disabled == true)
+    }
+
+    @Test(arguments: ["01:00", "00:00:01:00", "30"])
+    func durationEntryParsesTimecodeAndFrames(text: String) {
+        #expect(DurationEntry.frames(from: text, fps: 30) == 30)
+    }
+
+    @Test(arguments: ["", "abc", "-5", "1:2:3:4:5", "0"])
+    func durationEntryRejectsInvalidText(text: String) {
+        #expect(DurationEntry.frames(from: text, fps: 30) == nil)
+    }
+}

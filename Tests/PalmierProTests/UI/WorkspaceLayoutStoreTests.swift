@@ -5,13 +5,6 @@ import Testing
 @Suite("Workspace layout preference")
 @MainActor
 struct WorkspaceLayoutStoreTests {
-    @Test func presetsHaveUniqueShortcuts() {
-        let presets = LayoutPreset.allCases
-
-        #expect(Set(presets.map(\.shortcutKey)).count == presets.count)
-        #expect(presets.allSatisfy { $0.shortcutLabel == "⌘\($0.shortcutKey)" })
-    }
-
     @Test func missingOrInvalidPreferenceUsesDefaultLayout() throws {
         let (defaults, suiteName) = try makeDefaults()
         defer { defaults.removePersistentDomain(forName: suiteName) }

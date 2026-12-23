@@ -10,164 +10,160 @@ enum MainMenuBuilder {
         mainMenu.addItem(appMenu())
         mainMenu.addItem(fileMenu())
         mainMenu.addItem(editMenu())
+        mainMenu.addItem(clipMenu())
+        mainMenu.addItem(markMenu())
         mainMenu.addItem(viewMenu())
         mainMenu.addItem(helpMenu())
         return mainMenu
     }
 
+    /// A menu item titled and keyed from the shortcut table.
+    static func item(_ command: EditorCommand, action: Selector? = #selector(EditorActions.performEditorCommand(_:))) -> NSMenuItem {
+        let item = NSMenuItem(title: command.title, action: action, keyEquivalent: command.primaryChord?.menuKeyEquivalent ?? "")
+        item.keyEquivalentModifierMask = command.primaryChord?.menuModifierMask ?? []
+        item.representedObject = command.rawValue
+        return item
+    }
+
+    private static func menu(_ title: String, _ entries: [NSMenuItem?]) -> NSMenuItem {
+        let item = NSMenuItem()
+        let menu = NSMenu(title: title)
+        for entry in entries { menu.addItem(entry ?? .separator()) }
+        item.submenu = menu
+        return item
+    }
+
+    private static func items(_ commands: [EditorCommand]) -> [NSMenuItem?] { commands.map { item($0) } }
+
     // MARK: - App menu
 
     private static func appMenu() -> NSMenuItem {
-        let item = NSMenuItem()
-        let menu = NSMenu(title: AppIdentity.name)
-        menu.addItem(withTitle: L10n.string("About Palmier Pro"), action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
-        menu.addItem(.separator())
         let updatesItem = NSMenuItem(title: L10n.string("Check for Updates…"), action: #selector(Updater.checkForUpdates(_:)), keyEquivalent: "")
         updatesItem.target = Updater.shared
-        menu.addItem(updatesItem)
-        menu.addItem(.separator())
-        menu.addItem(withTitle: L10n.string("Settings…"), action: #selector(AppDelegate.showSettings(_:)), keyEquivalent: ",")
-        menu.addItem(.separator())
-        menu.addItem(withTitle: L10n.string("Quit Palmier Pro"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
-        item.submenu = menu
-        return item
+        return menu(AppIdentity.name, [
+            NSMenuItem(title: L10n.string("About Palmier Pro"), action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: ""),
+            nil, updatesItem, nil,
+            item(.settings, action: #selector(AppDelegate.showSettings(_:))),
+            nil,
+            item(.quit, action: #selector(NSApplication.terminate(_:))),
+        ])
     }
 
     // MARK: - File menu
 
     private static func fileMenu() -> NSMenuItem {
-        let item = NSMenuItem()
-        let menu = NSMenu(title: L10n.string("File"))
-        let newItem = menu.addItem(withTitle: L10n.string("New"), action: #selector(AppDelegate.newProject(_:)), keyEquivalent: "n")
+        let newItem = item(.newProject, action: #selector(AppDelegate.newProject(_:)))
         newItem.target = NSApp.delegate
-        let newFolderItem = NSMenuItem(title: L10n.string("New Folder"), action: #selector(EditorActions.newMediaFolder(_:)), keyEquivalent: "n")
-        newFolderItem.keyEquivalentModifierMask = [.command, .shift]
-        menu.addItem(newFolderItem)
-        let openItem = menu.addItem(withTitle: L10n.string("Open…"), action: #selector(AppDelegate.openProject(_:)), keyEquivalent: "o")
+        let openItem = item(.openProject, action: #selector(AppDelegate.openProject(_:)))
         openItem.target = NSApp.delegate
-        menu.addItem(.separator())
-        menu.addItem(withTitle: L10n.string("Save"), action: #selector(NSDocument.save(_:)), keyEquivalent: "s")
-        menu.addItem(withTitle: L10n.string("Save As…"), action: #selector(NSDocument.saveAs(_:)), keyEquivalent: "S")
-        menu.addItem(.separator())
-
-        let importItem = NSMenuItem(title: L10n.string("Import Media…"), action: #selector(EditorActions.importMedia(_:)), keyEquivalent: "i")
-        importItem.keyEquivalentModifierMask = [.command]
-        menu.addItem(importItem)
-
-        menu.addItem(.separator())
-
-        let exportItem = NSMenuItem(title: L10n.string("Export…"), action: #selector(EditorActions.showExport(_:)), keyEquivalent: "e")
-        exportItem.keyEquivalentModifierMask = [.command]
-        menu.addItem(exportItem)
-
-        item.submenu = menu
-        return item
+        let saveAs = item(.saveAs, action: #selector(NSDocument.saveAs(_:)))
+        saveAs.keyEquivalent = "S"
+        saveAs.keyEquivalentModifierMask = [.command]
+        return menu(L10n.string("File"), [
+            newItem,
+            item(.newFolder, action: #selector(EditorActions.newMediaFolder(_:))),
+            openItem,
+            nil,
+            item(.save, action: #selector(NSDocument.save(_:))),
+            saveAs,
+            nil,
+            item(.importMedia, action: #selector(EditorActions.importMedia(_:))),
+            nil,
+            item(.export, action: #selector(EditorActions.showExport(_:))),
+        ])
     }
 
     // MARK: - Edit menu
 
     private static func editMenu() -> NSMenuItem {
-        let item = NSMenuItem()
-        let menu = NSMenu(title: L10n.string("Edit"))
-        menu.addItem(withTitle: L10n.string("Undo"), action: Selector(("undo:")), keyEquivalent: "z")
-        menu.addItem(withTitle: L10n.string("Redo"), action: Selector(("redo:")), keyEquivalent: "Z")
-        menu.addItem(.separator())
-        menu.addItem(withTitle: L10n.string("Cut"), action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        menu.addItem(withTitle: L10n.string("Copy"), action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        menu.addItem(withTitle: L10n.string("Paste"), action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        menu.addItem(withTitle: L10n.string("Select All"), action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
-        menu.addItem(.separator())
+        menu(L10n.string("Edit"), [
+            item(.undo, action: Selector(("undo:"))),
+            item(.redo, action: Selector(("redo:"))),
+            nil,
+            item(.cut, action: #selector(NSText.cut(_:))),
+            item(.copy, action: #selector(NSText.copy(_:))),
+            item(.paste, action: #selector(NSText.paste(_:))),
+            item(.pasteAsConnected),
+            item(.duplicate),
+            nil,
+            item(.selectAll, action: #selector(NSText.selectAll(_:))),
+            item(.deselectAll),
+            item(.selectClipAtPlayhead),
+            NSMenuItem(title: L10n.string("Select Forward on Track"), action: #selector(EditorActions.selectForwardOnTrack(_:)), keyEquivalent: ""),
+            NSMenuItem(title: L10n.string("Select Forward on All Tracks"), action: #selector(EditorActions.selectForwardOnAllTracks(_:)), keyEquivalent: ""),
+            nil,
+            item(.rippleDelete),
+            item(.replaceWithGap),
+            nil,
+            item(.toggleSnapping),
+            NSMenuItem(title: L10n.string("Ripple Timeline Markers"), action: #selector(EditorActions.toggleRippleTimelineMarkers(_:)), keyEquivalent: ""),
+        ])
+    }
 
-        let selectForwardTrackItem = NSMenuItem(title: L10n.string("Select Forward on Track"), action: #selector(EditorActions.selectForwardOnTrack(_:)), keyEquivalent: "a")
-        selectForwardTrackItem.keyEquivalentModifierMask = []
-        menu.addItem(selectForwardTrackItem)
+    // MARK: - Clip menu
 
-        let selectForwardAllItem = NSMenuItem(title: L10n.string("Select Forward on All Tracks"), action: #selector(EditorActions.selectForwardOnAllTracks(_:)), keyEquivalent: "a")
-        selectForwardAllItem.keyEquivalentModifierMask = [.shift]
-        menu.addItem(selectForwardAllItem)
+    private static func clipMenu() -> NSMenuItem {
+        menu(L10n.string("Clip"), items([
+            .selectTool, .trimTool, .positionTool, .bladeTool,
+        ]) + [nil] + items([
+            .connectToStoryline, .insertAtPlayhead, .appendToStoryline, .overwriteAtPlayhead,
+        ]) + [nil] + items([
+            .bladeAtPlayhead, .bladeAll,
+        ]) + [nil] + items([
+            .trimStartToPlayhead, .trimEndToPlayhead, .trimToRange, .extendEditToPlayhead, .changeDuration,
+        ]) + [nil] + items([
+            .selectLeftEdge, .selectRightEdge, .selectBothEdges,
+            .nudgeLeft, .nudgeRight, .nudgeLeftMany, .nudgeRightMany,
+        ]) + [nil] + items([
+            .selectPreviousItem, .selectNextItem, .selectUpperItem, .selectLowerItem,
+        ]) + [nil] + items([
+            .enableDisableClip, .createCompoundClip,
+        ]))
+    }
 
-        menu.addItem(.separator())
+    // MARK: - Mark menu
 
-        let splitItem = NSMenuItem(title: L10n.string("Split at Playhead"), action: #selector(EditorActions.splitAtPlayhead(_:)), keyEquivalent: "k")
-        splitItem.keyEquivalentModifierMask = [.command]
-        menu.addItem(splitItem)
-
-        let trimStartItem = NSMenuItem(title: L10n.string("Trim Start to Playhead"), action: #selector(EditorActions.trimStartToPlayhead(_:)), keyEquivalent: "q")
-        trimStartItem.keyEquivalentModifierMask = []
-        menu.addItem(trimStartItem)
-
-        let trimEndItem = NSMenuItem(title: L10n.string("Trim End to Playhead"), action: #selector(EditorActions.trimEndToPlayhead(_:)), keyEquivalent: "w")
-        trimEndItem.keyEquivalentModifierMask = []
-        menu.addItem(trimEndItem)
-
-        menu.addItem(.separator())
-
-        let deleteItem = NSMenuItem(title: L10n.string("Delete"), action: #selector(EditorActions.deleteSelectedClips(_:)), keyEquivalent: "\u{8}") // backspace
-        deleteItem.keyEquivalentModifierMask = []
-        menu.addItem(deleteItem)
-
-        let rippleDeleteItem = NSMenuItem(title: L10n.string("Ripple Delete"), action: #selector(EditorActions.rippleDeleteSelected(_:)), keyEquivalent: "\u{8}") // backspace
-        rippleDeleteItem.keyEquivalentModifierMask = [.shift]
-        menu.addItem(rippleDeleteItem)
-
-        menu.addItem(
-            withTitle: L10n.string("Ripple Timeline Markers"),
-            action: #selector(EditorActions.toggleRippleTimelineMarkers(_:)),
-            keyEquivalent: ""
-        )
-
-        item.submenu = menu
-        return item
+    private static func markMenu() -> NSMenuItem {
+        menu(L10n.string("Mark"), items([
+            .markIn, .markOut, .setRangeToClip, .clearRange,
+        ]) + [nil] + items([
+            .addMarker, .addAndEditMarker, .deleteMarker, .previousMarker, .nextMarker,
+        ]) + [nil] + items([
+            .playPause, .playReverse, .jogBackward, .stop, .jogForward, .playSelection,
+        ]) + [nil] + items([
+            .stepBackward, .stepForward, .jumpBackward10, .jumpForward10,
+            .previousEdit, .nextEdit, .goToStart, .goToEnd,
+        ]))
     }
 
     // MARK: - View menu
 
     private static func viewMenu() -> NSMenuItem {
-        let item = NSMenuItem()
-        let menu = NSMenu(title: L10n.string("View"))
-
-        let mediaItem = NSMenuItem(title: L10n.string("Media Panel"), action: #selector(EditorActions.toggleMediaPanel(_:)), keyEquivalent: "0")
-        mediaItem.keyEquivalentModifierMask = [.command]
-        menu.addItem(mediaItem)
-
-        let inspectorItem = NSMenuItem(title: L10n.string("Inspector Panel"), action: #selector(EditorActions.toggleInspectorPanel(_:)), keyEquivalent: "0")
-        inspectorItem.keyEquivalentModifierMask = [.command, .option]
-        menu.addItem(inspectorItem)
-
-        let agentItem = NSMenuItem(title: L10n.string("Agent Panel"), action: #selector(EditorActions.toggleAgentPanel(_:)), keyEquivalent: "a")
-        agentItem.keyEquivalentModifierMask = [.command, .option]
-        menu.addItem(agentItem)
-
-        menu.addItem(.separator())
-
-        let maximizeItem = NSMenuItem(title: L10n.string("Maximize Focused Panel"), action: #selector(EditorActions.toggleMaximizePanel(_:)), keyEquivalent: "`")
-        maximizeItem.keyEquivalentModifierMask = []
-        menu.addItem(maximizeItem)
-
-        menu.addItem(.separator())
-        menu.addItem(layoutSubmenuItem())
-        menu.addItem(.separator())
-        menu.addItem(withTitle: L10n.string("Enter Full Screen"), action: #selector(NSWindow.toggleFullScreen(_:)), keyEquivalent: "f")
-        item.submenu = menu
-        return item
+        menu(L10n.string("View"), items([
+            .zoomIn, .zoomOut, .zoomToFit,
+        ]) + [nil] + items([
+            .goToTimeline, .goToViewer,
+        ]) + [nil] + [
+            item(.toggleMediaPanel, action: #selector(EditorActions.toggleMediaPanel(_:))),
+            item(.toggleInspector, action: #selector(EditorActions.toggleInspectorPanel(_:))),
+            item(.toggleAgentPanel, action: #selector(EditorActions.toggleAgentPanel(_:))),
+            nil,
+            item(.maximizePanel, action: #selector(EditorActions.toggleMaximizePanel(_:))),
+            nil,
+            layoutSubmenuItem(),
+            nil,
+            item(.enterFullScreen, action: #selector(NSWindow.toggleFullScreen(_:))),
+        ])
     }
 
     private static func layoutSubmenuItem() -> NSMenuItem {
         let item = NSMenuItem(title: L10n.string("Layout"), action: nil, keyEquivalent: "")
         let submenu = NSMenu(title: L10n.string("Layout"))
-
-        let defaultItem = NSMenuItem(title: L10n.string(key: LayoutPreset.default.label), action: #selector(EditorActions.setLayoutDefault(_:)), keyEquivalent: String(LayoutPreset.default.shortcutKey))
-        defaultItem.keyEquivalentModifierMask = [.command]
+        let defaultItem = Self.item(.defaultLayout, action: #selector(EditorActions.setLayoutDefault(_:)))
+        defaultItem.title = L10n.string(key: LayoutPreset.default.label)
         submenu.addItem(defaultItem)
-
-        let mediaItem = NSMenuItem(title: L10n.string(key: LayoutPreset.media.label), action: #selector(EditorActions.setLayoutMedia(_:)), keyEquivalent: String(LayoutPreset.media.shortcutKey))
-        mediaItem.keyEquivalentModifierMask = [.command]
-        submenu.addItem(mediaItem)
-
-        let verticalItem = NSMenuItem(title: L10n.string(key: LayoutPreset.vertical.label), action: #selector(EditorActions.setLayoutVertical(_:)), keyEquivalent: String(LayoutPreset.vertical.shortcutKey))
-        verticalItem.keyEquivalentModifierMask = [.command]
-        submenu.addItem(verticalItem)
-
+        submenu.addItem(NSMenuItem(title: L10n.string(key: LayoutPreset.media.label), action: #selector(EditorActions.setLayoutMedia(_:)), keyEquivalent: ""))
+        submenu.addItem(NSMenuItem(title: L10n.string(key: LayoutPreset.vertical.label), action: #selector(EditorActions.setLayoutVertical(_:)), keyEquivalent: ""))
         item.submenu = submenu
         return item
     }
@@ -175,28 +171,22 @@ enum MainMenuBuilder {
     // MARK: - Help menu
 
     private static func helpMenu() -> NSMenuItem {
-        let item = NSMenuItem()
-        let menu = NSMenu(title: L10n.string("Help"))
-        menu.addItem(withTitle: L10n.string("Tutorial"), action: #selector(AppDelegate.showTutorial(_:)), keyEquivalent: "")
-        menu.addItem(.separator())
-        menu.addItem(withTitle: L10n.string("Keyboard Shortcuts"), action: #selector(AppDelegate.showKeyboardShortcuts(_:)), keyEquivalent: "?")
-        menu.addItem(withTitle: L10n.string("MCP Instructions"), action: #selector(AppDelegate.showMCPInstructions(_:)), keyEquivalent: "")
-        menu.addItem(.separator())
-        menu.addItem(withTitle: L10n.string("Send Feedback…"), action: #selector(AppDelegate.showFeedback(_:)), keyEquivalent: "")
-        item.submenu = menu
-        return item
+        menu(L10n.string("Help"), [
+            NSMenuItem(title: L10n.string("Tutorial"), action: #selector(AppDelegate.showTutorial(_:)), keyEquivalent: ""),
+            nil,
+            item(.keyboardShortcuts, action: #selector(AppDelegate.showKeyboardShortcuts(_:))),
+            NSMenuItem(title: L10n.string("MCP Instructions"), action: #selector(AppDelegate.showMCPInstructions(_:)), keyEquivalent: ""),
+            nil,
+            NSMenuItem(title: L10n.string("Send Feedback…"), action: #selector(AppDelegate.showFeedback(_:)), keyEquivalent: ""),
+        ])
     }
 }
 
 /// Actions dispatched through the responder chain to reach the active EditorViewModel.
 @MainActor @objc protocol EditorActions {
-    func splitAtPlayhead(_ sender: Any?)
-    func trimStartToPlayhead(_ sender: Any?)
-    func trimEndToPlayhead(_ sender: Any?)
+    func performEditorCommand(_ sender: Any?)
     func selectForwardOnTrack(_ sender: Any?)
     func selectForwardOnAllTracks(_ sender: Any?)
-    func deleteSelectedClips(_ sender: Any?)
-    func rippleDeleteSelected(_ sender: Any?)
     func toggleRippleTimelineMarkers(_ sender: Any?)
     func importMedia(_ sender: Any?)
     func newMediaFolder(_ sender: Any?)

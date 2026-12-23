@@ -27,6 +27,7 @@ final class VideoEngine {
     private var timeObserver: Any?
     private var playbackEndObserver: NSObjectProtocol?
     private(set) var rebuildTask: Task<Void, Never>?
+    private var playbackStopFrame: Int?
     private var rebuildGeneration = 0
     private var visualRefreshGeneration = 0
     private(set) var sourcePreviewTask: Task<Void, Never>?
@@ -107,8 +108,23 @@ final class VideoEngine {
 
     func pause() {
         scrubAudioEngine.stopScrubbing()
+        playbackStopFrame = nil
         editor?.isPlaying = false
         player.pause()
+    }
+
+    /// Plays at a signed multiple of normal speed; negative plays backward. Returns false when the item can't reverse.
+    @discardableResult
+    func shuttle(rate: Float, stoppingAt stopFrame: Int? = nil) -> Bool {
+        guard let editor else { return false }
+        if rate < 0, player.currentItem?.canPlayReverse != true { return false }
+        scrubAudioEngine.stopScrubbing()
+        editor.isPlaying = true
+        guard rebuildTask == nil, sourcePreviewTask == nil else { return true }
+        if rate > 0 { seek(to: playbackStartFrame(for: editor), mode: .exact) }
+        playbackStopFrame = stopFrame
+        player.rate = rate
+        return true
     }
 
     func resumePlayback() {
@@ -781,6 +797,12 @@ final class VideoEngine {
         }
         if duration > 0, frame >= duration {
             pause()
+        } else if player.rate < 0, frame <= 0 {
+            pause()
+        } else if let stop = playbackStopFrame, frame >= stop {
+            pause()
+            seek(to: stop, mode: .exact)
+            if editor.activePreviewTab == .timeline { editor.currentFrame = stop } else { editor.sourcePlayheadFrame = stop }
         }
     }
 

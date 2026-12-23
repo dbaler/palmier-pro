@@ -22,7 +22,7 @@ extension EditorViewModel {
     }
 
     @discardableResult
-    func addTimelineMarkerAtSelection() -> TimelineMarker? {
+    func addTimelineMarkerAtSelection(presentingEditor: Bool = true) -> TimelineMarker? {
         guard case .timeline = activePreviewTab else {
             refuseWithToast(L10n.string("Select the timeline to add a marker."))
             return nil
@@ -42,7 +42,7 @@ extension EditorViewModel {
             selectedClipIds.removeAll()
             selectedGap = nil
             selectedTimelineRange = nil
-            if let id = created?.id { onPresentTimelineMarkerEditor?(id) }
+            if presentingEditor, let id = created?.id { onPresentTimelineMarkerEditor?(id) }
             return created
         } catch {
             refuseWithToast(L10n.string("Couldn't add marker."))

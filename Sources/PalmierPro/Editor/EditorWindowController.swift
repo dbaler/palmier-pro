@@ -57,18 +57,16 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
         editorViewModel.mediaPanelVisible && editorViewModel.focusedPanel == .media
     }
 
-    private func handleKeyDown(_ event: NSEvent) -> Bool {
+    func handleKeyDown(_ event: NSEvent) -> Bool {
         let mods = event.modifierFlags
         let shift = mods.contains(.shift)
         let cmd = mods.contains(.command)
-        let rangeMarkShortcut = mods.intersection([.command, .option, .control]).isEmpty
 
-        // Don't intercept keys when a text field has focus
-        if isTextInputFocused {
+        if isTextInputFocused || window?.attachedSheet != nil {
             return false
         }
 
-        if handlesMediaPanelCommands, cmd, event.keyCode == 40,
+        if handlesMediaPanelCommands, cmd, event.keyCode == 3,
            mods.intersection([.option, .control, .shift]).isEmpty {
             editorViewModel.requestMediaPanelSearch()
             return true
@@ -87,98 +85,18 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
             return true
         }
 
+        if handlesMediaPanelCommands, cmd, event.keyCode == 0,
+           mods.intersection([.option, .control]).isEmpty {
+            editorViewModel.selectAllMediaPanelItems()
+            return true
+        }
+
+        if handlesMediaPanelCommands, event.keyCode == 51, !editorViewModel.mediaPanelSelectedKeys().isEmpty {
+            editorViewModel.deleteMediaPanelItems()
+            return true
+        }
+
         switch event.keyCode {
-        case 0: // A key
-            if handlesMediaPanelCommands, cmd,
-               mods.intersection([.option, .control]).isEmpty {
-                editorViewModel.selectAllMediaPanelItems()
-                return true
-            }
-            if editorViewModel.focusedPanel == .timeline,
-               mods.intersection([.command, .option, .control]).isEmpty {
-                editorViewModel.selectForwardFromCurrentSelection(scope: shift ? .allTracks : .track)
-                return true
-            }
-            return false
-
-        case 49: // Space
-            editorViewModel.togglePlayback()
-            return true
-
-        case 123: // Left arrow
-            if shift { editorViewModel.skipBackward() } else { editorViewModel.stepBackward() }
-            return true
-
-        case 124: // Right arrow
-            if shift { editorViewModel.skipForward() } else { editorViewModel.stepForward() }
-            return true
-
-        case 51: // Delete/Backspace
-            if handlesMediaPanelCommands, !editorViewModel.mediaPanelSelectedKeys().isEmpty {
-                editorViewModel.deleteMediaPanelItems()
-            } else if !editorViewModel.selectedTimelineMarkerIds.isEmpty {
-                editorViewModel.deleteSelectedTimelineMarker()
-            } else if shift {
-                if editorViewModel.selectedGap != nil {
-                    editorViewModel.rippleDeleteSelectedGap()
-                } else {
-                    editorViewModel.rippleDeleteSelectedClips()
-                }
-            } else {
-                editorViewModel.deleteSelectedClips()
-            }
-            return true
-
-        case 46: // M key
-            if mods.intersection([.command, .option, .control]).isEmpty {
-                _ = editorViewModel.addTimelineMarkerAtSelection()
-                return true
-            }
-            return false
-
-        case 8: // C key
-            if !cmd {
-                editorViewModel.toolMode = .razor
-                return true
-            }
-            return false
-
-        case 9: // V key
-            if !cmd {
-                editorViewModel.toolMode = .pointer
-                return true
-            }
-            return false
-
-        case 17: // T key
-            if !cmd {
-                editorViewModel.toolMode = .trim
-                return true
-            }
-            return false
-
-        case 34: // I key
-            if rangeMarkShortcut {
-                editorViewModel.markTimelineRangeStart()
-                return true
-            }
-            return false
-
-        case 31: // O key
-            if rangeMarkShortcut {
-                editorViewModel.markTimelineRangeEnd()
-                return true
-            }
-            return false
-
-        case 33: // [ key
-            editorViewModel.trimStartToPlayhead()
-            return true
-
-        case 30: // ] key
-            editorViewModel.trimEndToPlayhead()
-            return true
-
         case 48: // Tab
             guard mods.intersection([.command, .option, .control]).isEmpty else { return false }
             let delta = shift ? -1 : 1
@@ -190,13 +108,6 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
             default:
                 return false
             }
-
-        case 50: // ` (backtick) — toggle panel maximize
-            if mods.intersection([.command, .option, .control, .shift]).isEmpty {
-                toggleMaximizePanelAction()
-                return true
-            }
-            return false
 
         case 36: // Return / Enter
             if handlesMediaPanelCommands,
@@ -234,14 +145,16 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
             }
             editorViewModel.onCancelTimelineDrag?()
             editorViewModel.slipPreview = nil
-            editorViewModel.selectedClipIds.removeAll()
-            editorViewModel.clearTimelineRange()
-            editorViewModel.selectedTimelineMarkerIds = []
-            editorViewModel.toolMode = .pointer
+            editorViewModel.deselectAll()
+            editorViewModel.toolMode = .select
             return true
 
         default:
-            return false
+            guard let chord = KeyChord(event: event),
+                  let command = EditorCommand.command(for: chord),
+                  !command.isHandledByMenu else { return false }
+            perform(command)
+            return true
         }
     }
 
@@ -255,7 +168,7 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
-    private var isTextInputFocused: Bool {
+    var isTextInputFocused: Bool {
         guard let responder = window?.firstResponder else { return false }
         if let textView = responder as? NSTextView { return textView.isEditable }
         if let textField = responder as? NSTextField { return textField.isEditable }
@@ -288,19 +201,13 @@ final class EditorWindowController: NSWindowController, NSWindowDelegate {
 // MARK: - EditorActions (responder chain)
 
 extension EditorWindowController: EditorActions {
-    @objc func splitAtPlayhead(_ sender: Any?) { editorViewModel.splitAtPlayhead() }
-    @objc func trimStartToPlayhead(_ sender: Any?) { editorViewModel.trimStartToPlayhead() }
-    @objc func trimEndToPlayhead(_ sender: Any?) { editorViewModel.trimEndToPlayhead() }
+    @objc func performEditorCommand(_ sender: Any?) {
+        guard let raw = (sender as? NSMenuItem)?.representedObject as? String,
+              let command = EditorCommand(rawValue: raw) else { return }
+        perform(command)
+    }
     @objc func selectForwardOnTrack(_ sender: Any?) { editorViewModel.selectForwardFromCurrentSelection(scope: .track) }
     @objc func selectForwardOnAllTracks(_ sender: Any?) { editorViewModel.selectForwardFromCurrentSelection(scope: .allTracks) }
-    @objc func deleteSelectedClips(_ sender: Any?) { editorViewModel.deleteSelectedClips() }
-    @objc func rippleDeleteSelected(_ sender: Any?) {
-        if editorViewModel.selectedGap != nil {
-            editorViewModel.rippleDeleteSelectedGap()
-        } else {
-            editorViewModel.rippleDeleteSelectedClips()
-        }
-    }
     @objc func toggleRippleTimelineMarkers(_ sender: Any?) {
         editorViewModel.rippleTimelineMarkers.toggle()
     }
@@ -352,7 +259,7 @@ extension EditorWindowController: EditorActions {
     @objc func setLayoutMedia(_ sender: Any?) { WorkspaceLayoutStore.shared.selection = .media }
     @objc func setLayoutVertical(_ sender: Any?) { WorkspaceLayoutStore.shared.selection = .vertical }
 
-    private func toggleMaximizePanelAction() {
+    func toggleMaximizePanelAction() {
         if editorViewModel.maximizedPanel != nil {
             editorViewModel.maximizedPanel = nil
         } else if let panel = editorViewModel.focusedPanel, panel != .agent {
@@ -362,6 +269,9 @@ extension EditorWindowController: EditorActions {
 
     @objc func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         switch menuItem.action {
+        case #selector(performEditorCommand(_:)):
+            guard let raw = menuItem.representedObject as? String, let command = EditorCommand(rawValue: raw) else { return false }
+            return validate(command, menuItem: menuItem)
         case #selector(toggleRippleTimelineMarkers(_:)):
             menuItem.state = editorViewModel.rippleTimelineMarkers ? .on : .off
             return true

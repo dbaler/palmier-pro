@@ -11,24 +11,25 @@ struct ToolbarView: View {
             toolbarDivider
 
             HStack(spacing: AppTheme.Spacing.md) {
-                toolbarButton("arrow.uturn.backward", help: L10n.string("Undo (⌘Z)"), action: undo)
-                toolbarButton("arrow.uturn.forward", help: L10n.string("Redo (⇧⌘Z)"), action: redo)
+                toolbarButton("arrow.uturn.backward", help: EditorCommand.undo.tooltip, action: undo)
+                toolbarButton("arrow.uturn.forward", help: EditorCommand.redo.tooltip, action: redo)
             }
 
             toolbarDivider
 
             HStack(spacing: AppTheme.Spacing.md) {
-                toolModeButton("cursorarrow", mode: .pointer, help: L10n.string("Pointer (V)"))
-                toolModeButton("scissors", mode: .razor, help: L10n.string("Razor (C)"))
-                toolModeButton("arrow.left.and.right", mode: .trim, help: L10n.string("Trim (T)"))
+                toolModeButton("cursorarrow", mode: .select, help: EditorCommand.selectTool.tooltip)
+                toolModeButton("arrow.left.and.right", mode: .trim, help: EditorCommand.trimTool.tooltip)
+                toolModeButton("arrow.down.to.line", mode: .position, help: EditorCommand.positionTool.tooltip)
+                toolModeButton("scissors", mode: .blade, help: EditorCommand.bladeTool.tooltip)
             }
 
             toolbarDivider
 
             HStack(spacing: AppTheme.Spacing.md) {
-                toolbarButton("square.split.2x1", help: L10n.string("Split at Playhead (⌘K)"), action: editor.splitAtPlayhead)
-                bracketButton("[", help: L10n.string("Trim Start to Playhead (Q)"), action: editor.trimStartToPlayhead)
-                bracketButton("]", help: L10n.string("Trim End to Playhead (W)"), action: editor.trimEndToPlayhead)
+                toolbarButton("square.split.2x1", help: EditorCommand.bladeAtPlayhead.tooltip, action: editor.bladeAtPlayhead)
+                bracketButton("[", help: EditorCommand.trimStartToPlayhead.tooltip, action: editor.trimStartToPlayhead)
+                bracketButton("]", help: EditorCommand.trimEndToPlayhead.tooltip, action: editor.trimEndToPlayhead)
             }
 
             toolbarDivider
@@ -44,7 +45,7 @@ struct ToolbarView: View {
             HStack(spacing: AppTheme.Spacing.xs) {
                 zoomButton(
                     "minus.magnifyingglass",
-                    help: L10n.string("Zoom Out"),
+                    help: EditorCommand.zoomOut.tooltip,
                     isDisabled: editor.zoomScale <= editor.minZoomScale,
                     action: zoomOut
                 )
@@ -59,7 +60,7 @@ struct ToolbarView: View {
                     .frame(width: 100)
                 zoomButton(
                     "plus.magnifyingglass",
-                    help: L10n.string("Zoom In"),
+                    help: EditorCommand.zoomIn.tooltip,
                     isDisabled: editor.zoomScale >= Zoom.max,
                     tooltipAlignment: .bottomTrailing,
                     action: zoomIn
@@ -163,17 +164,9 @@ struct ToolbarView: View {
         .hoverTooltip(help, alignment: tooltipAlignment)
     }
 
-    private func zoomOut() {
-        setZoomScale(editor.zoomScale / Zoom.toolbarStepFactor)
-    }
+    private func zoomOut() { editor.zoomTimeline(by: 1 / Zoom.toolbarStepFactor) }
 
-    private func zoomIn() {
-        setZoomScale(editor.zoomScale * Zoom.toolbarStepFactor)
-    }
-
-    private func setZoomScale(_ zoomScale: Double) {
-        editor.zoomScale = min(Zoom.max, max(editor.minZoomScale, zoomScale))
-    }
+    private func zoomIn() { editor.zoomTimeline(by: Zoom.toolbarStepFactor) }
 
     private func undo() {
         NSApp.sendAction(Selector(("undo:")), to: nil, from: nil)

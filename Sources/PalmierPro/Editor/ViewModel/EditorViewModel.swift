@@ -167,7 +167,12 @@ final class EditorViewModel {
     @ObservationIgnored var timelineScrollOffsetX: Double = 0
     var timelineScrollRestoreX: Double?
     var isScrubbing: Bool = false
-    var toolMode: ToolMode = .pointer
+    var toolMode: ToolMode = .select
+    var snappingEnabled = true
+    var selectedEdges: EdgeSelection?
+    var sourceRange: SourceRangeSelection?
+    /// Signed J/L shuttle step; 0 when not shuttling.
+    @ObservationIgnored var shuttleStep = 0
     var showExportDialog: Bool = false
     var showGenerationPanel: Bool = false {
         didSet {

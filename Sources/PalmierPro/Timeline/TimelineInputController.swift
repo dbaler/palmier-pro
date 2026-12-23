@@ -211,7 +211,7 @@ final class TimelineInputController {
         let trackIndex = geometry.trackAt(y: point.y)
         editor.selectedGap = nil // re-selected below if this lands in a gap
 
-        if editor.toolMode == .razor {
+        if editor.toolMode == .blade {
             editor.selectedTimelineMarkerIds = []
             if let hit = hitTestClip(at: point, trackIndex: trackIndex, geometry: geometry) {
                 let clickFrame = razorPreviewFrame ?? geometry.frameAt(x: point.x)
@@ -235,9 +235,9 @@ final class TimelineInputController {
             let localX = point.x - rect.minX
             let trimEdge = isOption ? nil : Self.trimEdge(localX: localX, clipWidth: rect.width)
             let onTrimHandle = trimEdge != nil
-            let rippleTrim = isShift && onTrimHandle
+            let rippleTrim = onTrimHandle && editor.ripplesEdgeDrag(clipId: clip.id, shift: isShift)
 
-            if rippleTrim {
+            if onTrimHandle {
                 if !editor.selectedClipIds.contains(clip.id) {
                     editor.selectedClipIds = linkedOn ? editor.expandToLinkGroup([clip.id]) : [clip.id]
                 }
@@ -384,7 +384,7 @@ final class TimelineInputController {
             return
 
         case .timelineRange(let drag):
-            let targets = SnapEngine.collectTargets(
+            let targets = editor.snapTargets(
                 tracks: editor.timeline.tracks,
                 playheadFrame: editor.currentFrame,
                 includePlayhead: true,
@@ -408,7 +408,7 @@ final class TimelineInputController {
             editor.setTimelineRange(startFrame: drag.anchorFrame, endFrame: rangeEndFrame)
 
         case .timelineMarker(var drag):
-            let targets = SnapEngine.collectTargets(
+            let targets = editor.snapTargets(
                 tracks: editor.timeline.tracks,
                 playheadFrame: editor.currentFrame,
                 includePlayhead: true,
@@ -441,7 +441,7 @@ final class TimelineInputController {
         case .moveClip(var drag):
             let candidateFrame = frame - drag.grabOffsetFrames
             let allDraggedIds = Set(drag.all.map(\.clipId))
-            let targets = SnapEngine.collectTargets(
+            let targets = editor.snapTargets(
                 tracks: editor.timeline.tracks,
                 playheadFrame: editor.currentFrame,
                 excludeClipIds: allDraggedIds,
@@ -489,7 +489,7 @@ final class TimelineInputController {
 
         case .trimLeft(var drag):
             let candidateStart = frame
-            let targets = SnapEngine.collectTargets(
+            let targets = editor.snapTargets(
                 tracks: editor.timeline.tracks,
                 playheadFrame: editor.currentFrame,
                 excludeClipIds: [drag.clipId],
@@ -521,7 +521,7 @@ final class TimelineInputController {
         case .trimRight(var drag):
             let originalEndFrame = drag.originalStartFrame + drag.originalDuration
             let candidateEnd = max(drag.originalStartFrame + 1, frame)
-            let targets = SnapEngine.collectTargets(
+            let targets = editor.snapTargets(
                 tracks: editor.timeline.tracks,
                 playheadFrame: editor.currentFrame,
                 excludeClipIds: [drag.clipId],
@@ -695,7 +695,24 @@ final class TimelineInputController {
                     let toTrack = pinned.contains(p.clipId) ? item.trackIndex : item.trackIndex + delta
                     return (clipId: p.clipId, toTrack: toTrack, toFrame: item.frame + frameDelta)
                 }
-                commitMoves(moves, isDuplicate: drag.isDuplicate)
+                let primary = editor.primaryStorylineTrackIndex
+                if editor.toolMode == .select, !drag.isDuplicate, delta == 0, leadTrack == primary {
+                    editor.magneticMove(clipIds: Set(resolved.map(\.participant.clipId)), toFrame: resolvedLead.frame + frameDelta)
+                } else if editor.toolMode == .select, editor.moveCollides(moves),
+                          let target = drag.dropTargetTrackIndex, let type = resolvedLeadTrackType(for: drag) {
+                    editor.undo.perform(newTrackActionName(count: resolved.count, isDuplicate: drag.isDuplicate)) {
+                        let newIdx = editor.insertTrack(at: type == .audio ? target + 1 : target, type: type)
+                        let lifted = resolved.map { item in
+                            let p = item.participant
+                            let hops = !pinned.contains(p.clipId) && item.trackIndex == leadTrack
+                            let shifted = item.trackIndex >= newIdx ? item.trackIndex + 1 : item.trackIndex
+                            return (clipId: p.clipId, toTrack: hops ? newIdx : shifted, toFrame: item.frame + frameDelta)
+                        }
+                        commitMoves(lifted, isDuplicate: drag.isDuplicate)
+                    }
+                } else {
+                    commitMoves(moves, isDuplicate: drag.isDuplicate)
+                }
 
             case .newTrackAt(let insertIndex):
                 guard let leadTrackType = resolvedLeadTrackType(for: drag) else { break }
@@ -892,10 +909,10 @@ final class TimelineInputController {
             return
         }
 
-        if editor.toolMode == .razor && point.y >= scrollOffsetY + geometry.rulerHeight {
+        if editor.toolMode == .blade && point.y >= scrollOffsetY + geometry.rulerHeight {
             view.setHoveredClipId(nil)
             let candidate = geometry.frameAt(x: point.x)
-            let targets = SnapEngine.collectTargets(
+            let targets = editor.snapTargets(
                 tracks: editor.timeline.tracks,
                 playheadFrame: editor.currentFrame,
                 includePlayhead: true,

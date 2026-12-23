@@ -1,60 +1,18 @@
 import SwiftUI
 
 struct ShortcutsPane: View {
-    private static let allShortcuts: [ShortcutGroup] = [
-        ShortcutGroup(title: L10n.string("Playback"), shortcuts: [
-            ("Space", L10n.string("Play / Pause")),
-            ("←", L10n.string("Step Backward")),
-            ("→", L10n.string("Step Forward")),
-            ("Shift + ←", L10n.string("Skip Backward")),
-            ("Shift + →", L10n.string("Skip Forward")),
-        ]),
-        ShortcutGroup(title: L10n.string("Tools"), shortcuts: [
-            ("V", L10n.string("Selection Tool")),
-            ("C", L10n.string("Razor Tool")),
-        ]),
-        ShortcutGroup(title: L10n.string("Editing"), shortcuts: [
-            ("A", L10n.string("Select Forward on Track")),
-            ("Shift + A", L10n.string("Select Forward on All Tracks")),
-            ("Cmd + K", L10n.string("Split at Playhead")),
-            ("[ or Q", L10n.string("Trim Start to Playhead")),
-            ("] or W", L10n.string("Trim End to Playhead")),
-            ("Backspace", L10n.string("Delete")),
-            ("Shift + Backspace", L10n.string("Ripple Delete")),
-            ("Shift + Drag Edge", L10n.string("Ripple Trim")),
-            ("Cmd + Drag Media", L10n.string("Ripple Insert")),
-            ("Opt + Drag", L10n.string("Duplicate Clip")),
-        ]),
-        ShortcutGroup(title: L10n.string("Timeline"), shortcuts: [
-            ("Shift + Drag Ruler", L10n.string("Select Range")),
-            ("Drag Range Edge", L10n.string("Adjust Range")),
-            ("I", L10n.string("Mark Range Start")),
-            ("O", L10n.string("Mark Range End")),
-            ("Opt + Scroll", L10n.string("Zoom to Cursor")),
-            ("Pinch", L10n.string("Zoom to Cursor")),
-            ("Cmd + Scroll", L10n.string("Scroll Horizontally")),
-        ]),
-        ShortcutGroup(title: L10n.string("File"), shortcuts: [
-            ("Cmd + N", L10n.string("New")),
-            ("Cmd + Shift + N", L10n.string("New Folder")),
-            ("Cmd + O", L10n.string("Open")),
-            ("Cmd + S", L10n.string("Save")),
-            ("Cmd + Shift + S", L10n.string("Save As")),
-            ("Cmd + I", L10n.string("Import Media")),
-            ("Cmd + E", L10n.string("Export")),
-        ]),
-        ShortcutGroup(title: L10n.string("Edit"), shortcuts: [
-            ("Cmd + Z", L10n.string("Undo")),
-            ("Cmd + Shift + Z", L10n.string("Redo")),
-            ("Cmd + X", L10n.string("Cut")),
-            ("Cmd + C", L10n.string("Copy")),
-            ("Cmd + V", L10n.string("Paste")),
-            ("Cmd + A", L10n.string("Select All")),
-        ]),
-        ShortcutGroup(title: L10n.string("View"), shortcuts: [
-            ("Cmd + F", L10n.string("Full Screen")),
-            ("`", L10n.string("Maximize Focused Panel")),
-            ("Cmd + Scroll", L10n.string("Zoom Preview to Cursor")),
+    private static let allShortcuts: [ShortcutGroup] = EditorCommand.Group.allCases.map { group in
+        ShortcutGroup(title: group.title, shortcuts: EditorCommand.allCases
+            .filter { $0.group == group && !$0.chords.isEmpty }
+            .map { ($0.chords.map(\.displayString).joined(separator: L10n.string(" or ")), $0.title) })
+    } + [
+        ShortcutGroup(title: L10n.string("Mouse"), shortcuts: [
+            ("⇧ Drag Edge", L10n.string("Ripple Trim off the Primary Storyline")),
+            ("⌘ Drag Media", L10n.string("Ripple Insert")),
+            ("⌥ Drag", L10n.string("Duplicate Clip")),
+            ("⇧ Drag Ruler", L10n.string("Select Range")),
+            ("⌥ Scroll", L10n.string("Zoom to Cursor")),
+            ("⌘ Scroll", L10n.string("Scroll Horizontally")),
             ("Esc", L10n.string("Deselect & Reset Tool")),
         ]),
     ]
@@ -95,7 +53,7 @@ struct ShortcutsPane: View {
                     .foregroundStyle(AppTheme.Text.primaryColor)
                     .gridCellColumns(2)
 
-                ForEach(group.shortcuts, id: \.0) { shortcut, description in
+                ForEach(group.shortcuts, id: \.1) { shortcut, description in
                     GridRow(alignment: .firstTextBaseline) {
                         Text(shortcut)
                             .font(.system(size: AppTheme.FontSize.xs, weight: AppTheme.FontWeight.regular, design: .monospaced))

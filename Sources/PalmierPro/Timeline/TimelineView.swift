@@ -1966,7 +1966,7 @@ final class TimelineView: NSView, NSPopoverDelegate {
         }
         let totalDur = assets.filter { $0.type != .subtitle }
             .reduce(0) { $0 + editor.clipDurationFrames(for: $1, segment: externalDragSegments[$1.id]) }
-        let targets = SnapEngine.collectTargets(
+        let targets = editor.snapTargets(
             tracks: editor.timeline.tracks,
             markerFrames: editor.timelineMarkerSnapFrames(),
             beatFrames: editor.beatSnapFrames(for:)

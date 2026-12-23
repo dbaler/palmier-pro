@@ -28,14 +28,13 @@ struct AppearancePane: View {
                     ForEach(LayoutPreset.allCases) { preset in
                         SettingsPreviewCard(
                             label: preset.label,
-                            shortcutLabel: preset.shortcutLabel,
+                            shortcutLabel: preset == .default ? EditorCommand.defaultLayout.primaryChord?.displayString : nil,
                             isSelected: workspaceLayout.selection == preset,
                             accessibilityLabel: workspaceAccessibilityLabel(preset),
                             action: { workspaceLayout.selection = preset }
                         ) {
                             WorkspaceLayoutPreview(preset: preset)
                         }
-                        .keyboardShortcut(KeyEquivalent(preset.shortcutKey), modifiers: .command)
                     }
                 }
                 .frame(maxWidth: .infinity)

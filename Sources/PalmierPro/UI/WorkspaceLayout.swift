@@ -10,16 +10,6 @@ enum LayoutPreset: String, CaseIterable, Identifiable, Sendable {
 
     var id: String { rawValue }
 
-    var shortcutKey: Character {
-        switch self {
-        case .default: "1"
-        case .media: "2"
-        case .vertical: "3"
-        }
-    }
-
-    var shortcutLabel: String { "⌘\(shortcutKey)" }
-
     var label: String {
         switch self {
         case .default: L10n.key("Default")
