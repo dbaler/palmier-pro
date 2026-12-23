@@ -413,6 +413,14 @@ extension EditorViewModel {
         segments: [String: ClosedRange<Double>] = [:],
         ripple: Bool
     ) {
+        if ripple, isMagnetic, let primary = primaryStorylineTrackIndex, cursor == .existingTrack(primary) {
+            undo.perform("Add Clips") {
+                let length = assets.reduce(0) { $0 + clipDurationFrames(for: $1, segment: segments[$1.id]) }
+                guard openStorylineSpace(at: atFrame, length: length) else { return }
+                placeDroppedAssets(assets, cursor: cursor, atFrame: atFrame, segments: segments, ripple: false)
+            }
+            return
+        }
         undo.perform("Add Clips") {
             let plan = resolveDropPlan(cursor: cursor, assets: assets, atFrame: atFrame, segments: segments)
             let (visualIdx, audioIdx) = materialize(plan: plan)

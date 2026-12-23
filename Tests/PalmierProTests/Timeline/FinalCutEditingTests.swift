@@ -371,6 +371,46 @@ struct FinalCutEditingTests {
         #expect(e.clipFor(id: "aa")?.durationFrames == 32)
     }
 
+    @Test(arguments: rates)
+    func selectToolDropOnThePrimaryInsertsAtTheNearestEdit(fps: FrameRate) throws {
+        let (e, undo) = storyline(fps: fps)
+        let image = asset()
+        e.mediaAssets = [image]
+        let frame = try #require(e.storylineDropFrame(cursor: .existingTrack(1), atFrame: 34))
+
+        e.placeDroppedAssets([image], cursor: .existingTrack(1), atFrame: frame, ripple: true)
+
+        let added = try #require(track(e, "V1").clips.first { $0.mediaRef == image.id })
+        #expect(added.startFrame == 30)
+        #expect(e.clipFor(id: "b")?.startFrame == 30 + added.durationFrames)
+        #expect(!overlaps(e))
+        undo.undo()
+        #expect(track(e, "V1").clips.count == 3)
+    }
+
+    @Test func positionToolDropOverwrites() {
+        let (e, _) = storyline(fps: 30)
+        e.toolMode = .position
+        #expect(e.storylineDropFrame(cursor: .existingTrack(1), atFrame: 34) == nil)
+    }
+
+    @Test func draggingAConnectedClipIntoThePrimaryInserts() {
+        let (e, _) = storyline(fps: 30, connected: [Fixtures.clip(id: "title", start: 5, duration: 10)])
+
+        e.storylineMove([(clipId: "title", toTrack: 1, toFrame: 32)])
+
+        #expect(starts(e, track: "V1") == ["a": 0, "title": 30, "b": 40, "c": 70])
+    }
+
+    @Test func draggingAPrimaryClipOffClosesTheHole() {
+        let (e, _) = storyline(fps: 30)
+
+        e.storylineMove([(clipId: "b", toTrack: 0, toFrame: 30)])
+
+        #expect(starts(e, track: "V1") == ["a": 0, "c": 30])
+        #expect(starts(e, track: "V2") == ["b": 30])
+    }
+
     @Test func shuttleResetsWheneverPlaybackStops() {
         let (e, _) = storyline(fps: 30)
         e.isPlaying = true

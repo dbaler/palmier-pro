@@ -417,6 +417,9 @@ extension EditorViewModel {
     }
 
     func planRippleInsertPreview(dropPlan plan: DropPlan, atFrame: Int) -> RippleInsertPreviewPlan? {
+        if isMagnetic, let primary = primaryStorylineTrackIndex, plan.visualTarget == .existingTrack(primary) {
+            return storylineInsertPreview(atFrame: atFrame, length: plan.visualDurationFrames, primary: primary)
+        }
         var gapLengthsByTrackIndex: [Int: Int] = [:]
         var newTrackGapLengthsByTarget: [TrackDropTarget: Int] = [:]
         var shiftDeltasByClipId: [String: Int] = [:]

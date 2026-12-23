@@ -123,6 +123,21 @@ extension EditorViewModel {
         return RippleTrimPlan(durationDelta: lead, resizes: resizes, shifts: shifts, blockedAtFrame: nil)
     }
 
+    /// Drag preview of a storyline insert, laid out by the same edit the drop commits.
+    func storylineInsertPreview(atFrame: Int, length: Int, primary: Int) -> RippleInsertPreviewPlan? {
+        guard length > 0, case .success(let tracks) = storylineLayout(StorylineLayout.Edit(map: .ripple(from: atFrame, by: length))) else { return nil }
+        let before = Dictionary(timeline.tracks.flatMap(\.clips).map { ($0.id, $0.startFrame) }, uniquingKeysWith: { a, _ in a })
+        var shifts: [String: Int] = [:]
+        for clip in tracks.flatMap(\.clips) {
+            if let old = before[clip.id], old != clip.startFrame { shifts[clip.id] = clip.startFrame - old }
+        }
+        return RippleInsertPreviewPlan(
+            gapRangesByTrackIndex: [primary: FrameRange(start: atFrame, end: atFrame + length)],
+            newTrackGapRangesByTarget: [:],
+            shiftDeltasByClipId: shifts
+        )
+    }
+
     /// Tracks after `edit`, or the refusal; shared by commits and live drag previews.
     func storylineLayout(_ edit: StorylineLayout.Edit) -> Result<[Track], StorylineLayout.Refusal> {
         guard let primary = primaryStorylineTrackIndex else { return .failure(.nothingToMove) }
@@ -542,6 +557,13 @@ extension EditorViewModel {
                 placeDroppedAssets(assets, cursor: track, atFrame: frame, segments: segments, ripple: false)
             }
         }
+    }
+
+    /// With the Select tool a drop onto the primary storyline inserts at the nearest edit point; nil means overwrite.
+    func storylineDropFrame(cursor: TrackDropTarget, atFrame: Int) -> Int? {
+        guard toolMode == .select, let primary = primaryStorylineTrackIndex, cursor == .existingTrack(primary) else { return nil }
+        let boundaries = Set(timeline.tracks[primary].clips.flatMap { [$0.startFrame, $0.endFrame] } + [0])
+        return boundaries.min { abs($0 - atFrame) < abs($1 - atFrame) || (abs($0 - atFrame) == abs($1 - atFrame) && $0 < $1) }
     }
 
     /// Splits the primary clip under `frame` and ripples everything from there by `length`; refuses multicam.

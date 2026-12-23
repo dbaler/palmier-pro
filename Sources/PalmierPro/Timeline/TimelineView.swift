@@ -1934,8 +1934,7 @@ final class TimelineView: NSView, NSPopoverDelegate {
         }
         externalDropTarget = geo.dropTargetAt(y: point.y)
         externalSnapState = SnapEngine.SnapState()
-        externalDragFrame = applyExternalSnap(at: point, geo: geo)
-        externalDragIsRippleInsert = NSEvent.modifierFlags.contains(.command)
+        updateExternalDragPlacement(at: point, geo: geo)
         needsDisplay = true
         return .copy
     }
@@ -1945,8 +1944,7 @@ final class TimelineView: NSView, NSPopoverDelegate {
         let point = convert(sender.draggingLocation, from: nil)
         let geo = geometry
         externalDropTarget = geo.dropTargetAt(y: point.y)
-        externalDragFrame = applyExternalSnap(at: point, geo: geo)
-        externalDragIsRippleInsert = NSEvent.modifierFlags.contains(.command)
+        updateExternalDragPlacement(at: point, geo: geo)
         needsDisplay = true
         return .copy
     }
@@ -1959,6 +1957,18 @@ final class TimelineView: NSView, NSPopoverDelegate {
         externalSnapState = SnapEngine.SnapState()
         externalDragIsRippleInsert = false
         needsDisplay = true
+    }
+
+    /// Drop frame and insert mode for an external drag; shared by the drag preview and the drop.
+    private func externalDropPlacement(at point: NSPoint, target: TrackDropTarget, geo: TimelineGeometry) -> (frame: Int, ripple: Bool) {
+        let frame = applyExternalSnap(at: point, geo: geo)
+        if let insert = editor.storylineDropFrame(cursor: target, atFrame: frame) { return (insert, true) }
+        return (frame, NSEvent.modifierFlags.contains(.command))
+    }
+
+    private func updateExternalDragPlacement(at point: NSPoint, geo: TimelineGeometry) {
+        guard let target = externalDropTarget else { return }
+        (externalDragFrame, externalDragIsRippleInsert) = externalDropPlacement(at: point, target: target, geo: geo)
     }
 
     private func applyExternalSnap(at point: NSPoint, geo: TimelineGeometry) -> Int {
@@ -1993,7 +2003,7 @@ final class TimelineView: NSView, NSPopoverDelegate {
         let geo = geometry
         let point = convert(sender.draggingLocation, from: nil)
         let cursorTarget = geo.dropTargetAt(y: point.y)
-        let targetFrame = applyExternalSnap(at: point, geo: geo)
+        let (targetFrame, ripple) = externalDropPlacement(at: point, target: cursorTarget, geo: geo)
 
         externalDropTarget = nil
         externalDragAssets = nil
@@ -2029,7 +2039,6 @@ final class TimelineView: NSView, NSPopoverDelegate {
                 }
                 if !media.isEmpty {
                     let segments = editor.segmentsFromDragPayload(urlString)
-                    let ripple = NSEvent.modifierFlags.contains(.command)
                     editor.addClipsWithSettingsCheck(assets: media) {
                         editor.placeDroppedAssets(media, cursor: cursorTarget, atFrame: targetFrame, segments: segments, ripple: ripple)
                     }
@@ -2041,7 +2050,6 @@ final class TimelineView: NSView, NSPopoverDelegate {
 
         let urls = Self.finderFileURLs(sender.draggingPasteboard)
         guard !urls.isEmpty else { return false }
-        let ripple = NSEvent.modifierFlags.contains(.command)
         Task { @MainActor in
             await editor.importFinderItemsToTimeline(urls, cursor: cursorTarget, atFrame: targetFrame, ripple: ripple)
             self.needsDisplay = true

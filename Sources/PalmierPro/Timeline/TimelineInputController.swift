@@ -734,7 +734,11 @@ final class TimelineInputController {
                         let shifted = item.trackIndex >= newIdx ? item.trackIndex + 1 : item.trackIndex
                         return (clipId: p.clipId, toTrack: hops ? newIdx : shifted, toFrame: item.frame + frameDelta)
                     }
-                    commitMoves(moves, isDuplicate: drag.isDuplicate)
+                    if editor.toolMode == .select, !drag.isDuplicate {
+                        editor.storylineMove(moves)
+                    } else {
+                        commitMoves(moves, isDuplicate: drag.isDuplicate)
+                    }
                 }
             }
 
