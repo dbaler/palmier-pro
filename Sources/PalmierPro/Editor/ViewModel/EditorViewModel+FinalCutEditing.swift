@@ -606,17 +606,16 @@ extension EditorViewModel {
     @discardableResult
     func openStorylineSpace(at frame: Int, length: Int) -> Bool {
         guard length > 0 else { return false }
-        if let straddler = primaryClip(at: frame), straddler.startFrame < frame {
-            guard straddler.multicamGroupId == nil else {
-                refuseWithToast(StorylineLayout.Refusal.multicam.message)
-                return false
-            }
-            splitClip(clipId: straddler.id, atFrame: frame)
+        let straddler = primaryClip(at: frame).flatMap { $0.startFrame < frame ? $0 : nil }
+        if straddler?.multicamGroupId != nil {
+            refuseWithToast(StorylineLayout.Refusal.multicam.message)
+            return false
         }
         if case .failure(let refusal) = storylineLayout(StorylineLayout.Edit(map: .ripple(from: frame, by: length))) {
             refuseWithToast(refusal.message)
             return false
         }
+        if let straddler { splitClip(clipId: straddler.id, atFrame: frame) }
         applyStorylineEdit(StorylineLayout.Edit(map: .ripple(from: frame, by: length)), actionName: "Insert")
         return true
     }

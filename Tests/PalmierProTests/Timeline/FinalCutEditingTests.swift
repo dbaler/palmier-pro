@@ -519,4 +519,124 @@ struct FinalCutEditingTests {
     func durationEntryRejectsInvalidText(text: String) {
         #expect(DurationEntry.frames(from: text, fps: 30) == nil)
     }
+
+    private func storylineOverMusic(fps: FrameRate = 30, primaryAudio: Bool = false) -> (EditorViewModel, UndoManager) {
+        var b = Fixtures.clip(id: "b", start: 30, duration: 30, trimStart: 30, trimEnd: 30)
+        var tracks = [
+            Fixtures.videoTrack(id: "V2"),
+            Fixtures.videoTrack(id: "V1", clips: [
+                Fixtures.clip(id: "a", start: 0, duration: 30, trimEnd: 60),
+                b,
+                Fixtures.clip(id: "c", start: 60, duration: 30, trimStart: 30),
+            ]),
+            Fixtures.audioTrack(id: "A1", clips: [Fixtures.clip(id: "bed", mediaType: .audio, start: 0, duration: 300, trimStart: 12)]),
+        ]
+        if primaryAudio {
+            b.linkGroupId = "lb"
+            var ba = Fixtures.clip(id: "ba", mediaType: .audio, start: 30, duration: 30, trimStart: 30, trimEnd: 30)
+            ba.linkGroupId = "lb"
+            tracks[1].clips[1] = b
+            tracks.insert(Fixtures.audioTrack(id: "A0", clips: [ba]), at: 2)
+        }
+        return editor(fps: fps, tracks)
+    }
+
+    private func soundAsset() -> MediaAsset {
+        MediaAsset(id: "talk", url: URL(fileURLWithPath: "/tmp/talk.mov"), type: .video, name: "talk", duration: 1)
+    }
+
+    nonisolated static let storylineEdits: [EditorViewModel.StorylineEdit] = [.append, .insert, .connect, .overwrite]
+
+    @Test(arguments: storylineEdits)
+    func addingAClipWithSoundLeavesTheMusicBedWhole(edit: EditorViewModel.StorylineEdit) throws {
+        let (e, undo) = storylineOverMusic()
+        let talk = soundAsset()
+        e.mediaAssets = [talk]
+        e.selectedMediaAssetIds = [talk.id]
+        e.currentFrame = 45
+        let before = try #require(e.clipFor(id: "bed"))
+
+        e.editIntoStoryline(edit)
+
+        #expect(e.clipFor(id: "bed") == before)
+        #expect(e.timeline.tracks.flatMap(\.clips).contains { $0.mediaRef == talk.id && $0.mediaType == .audio })
+        #expect(!overlaps(e))
+        undo.undo()
+        #expect(e.clipFor(id: "bed") == before)
+        #expect(!e.timeline.tracks.flatMap(\.clips).contains { $0.mediaRef == talk.id })
+    }
+
+    @Test(arguments: [ToolMode.select, .position])
+    func droppingOnThePrimaryLeavesTheMusicBedWhole(tool: ToolMode) throws {
+        let (e, _) = storylineOverMusic()
+        e.toolMode = tool
+        let talk = soundAsset()
+        e.mediaAssets = [talk]
+        let before = try #require(e.clipFor(id: "bed"))
+        let insertFrame = e.storylineDropFrame(cursor: .existingTrack(1), atFrame: 45)
+
+        e.placeDroppedAssets([talk], cursor: .existingTrack(1), atFrame: insertFrame ?? 45, ripple: insertFrame != nil)
+
+        #expect(e.clipFor(id: "bed") == before)
+        #expect(!overlaps(e))
+    }
+
+    @Test func overwriteTakesTheReplacedClipsOwnSoundOnly() throws {
+        let (e, _) = storylineOverMusic(primaryAudio: true)
+        let talk = soundAsset()
+        e.mediaAssets = [talk]
+        e.selectedMediaAssetIds = [talk.id]
+        e.currentFrame = 30
+        let bed = try #require(e.clipFor(id: "bed"))
+        let length = e.clipDurationFrames(for: talk, segment: nil)
+
+        e.editIntoStoryline(.overwrite)
+
+        #expect(e.clipFor(id: "bed") == bed)
+        #expect(e.clipFor(id: "b") == nil || e.clipFor(id: "b")!.startFrame >= 30 + length)
+        #expect(e.clipFor(id: "ba") == nil || e.clipFor(id: "ba")!.startFrame >= 30 + length)
+        #expect(!overlaps(e))
+    }
+
+    @Test func selectToolAudioDropOnAnAudioTrackGoesToAFreeTrack() throws {
+        let (e, _) = storylineOverMusic()
+        let song = MediaAsset(id: "song", url: URL(fileURLWithPath: "/tmp/song.m4a"), type: .audio, name: "song", duration: 1)
+        e.mediaAssets = [song]
+        let bed = try #require(e.clipFor(id: "bed"))
+
+        e.placeDroppedAssets([song], cursor: .existingTrack(2), atFrame: 40, ripple: false)
+
+        #expect(e.clipFor(id: "bed") == bed)
+        #expect(e.timeline.tracks.contains { $0.id != "A1" && $0.clips.contains { $0.mediaRef == "song" } })
+    }
+
+    @Test func positionToolAudioDropOnAnAudioTrackOverwrites() {
+        let (e, _) = storylineOverMusic()
+        e.toolMode = .position
+        let song = MediaAsset(id: "song", url: URL(fileURLWithPath: "/tmp/song.m4a"), type: .audio, name: "song", duration: 1)
+        e.mediaAssets = [song]
+
+        e.placeDroppedAssets([song], cursor: .existingTrack(2), atFrame: 40, ripple: false)
+
+        #expect(track(e, "A1").clips.contains { $0.mediaRef == "song" && $0.startFrame == 40 })
+        #expect(e.clipFor(id: "bed")?.durationFrames == 40)
+    }
+
+    @Test func refusedInsertLeavesNoCut() {
+        var angle = Fixtures.clip(id: "angle", start: 60, duration: 30)
+        angle.multicamGroupId = "mc"
+        let (e, undo) = storyline(fps: 30, connected: [angle])
+        e.timeline.tracks[0].syncLocked = false
+        e.timeline.tracks[1].clips[2].multicamGroupId = "mc"
+        let image = asset()
+        e.mediaAssets = [image]
+        e.selectedMediaAssetIds = [image.id]
+        e.currentFrame = 45
+
+        e.editIntoStoryline(.insert)
+
+        #expect(track(e, "V1").clips.map(\.id) == ["a", "b", "c"])
+        #expect(e.clipFor(id: "b")?.durationFrames == 30)
+        #expect(!undo.canUndo)
+    }
 }

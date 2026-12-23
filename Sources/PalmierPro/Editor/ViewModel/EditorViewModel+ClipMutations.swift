@@ -16,10 +16,11 @@ extension EditorViewModel {
 
         withTimelineSwap(actionName: "Add Clips") {
             let totalDur = assets.reduce(0) { $0 + clipDurationFrames(for: $1, segment: segments[$1.id]) }
-            clearRegion(trackIndex: trackIndex, start: startFrame, end: startFrame + totalDur, prune: false)
-            if let aid = audioTrackId,
-               let audioIdx = timeline.tracks.firstIndex(where: { $0.id == aid }) {
-                clearRegion(trackIndex: audioIdx, start: startFrame, end: startFrame + totalDur, prune: false)
+            if timeline.tracks[trackIndex].type.isVisual {
+                clearLinkedSound(ofTrack: trackIndex, start: startFrame, end: startFrame + totalDur)
+            }
+            if let resolved = timeline.tracks.firstIndex(where: { $0.id == visualTrackId }) {
+                clearRegion(trackIndex: resolved, start: startFrame, end: startFrame + totalDur, prune: false)
             }
 
             guard let resolvedTrackIndex = timeline.tracks.firstIndex(where: { $0.id == visualTrackId }) else {
@@ -36,6 +37,20 @@ extension EditorViewModel {
             )
             sortClips(trackIndex: resolvedTrackIndex)
             pruneEmptyTracks()
+        }
+    }
+
+    /// Clears the sound linked to the clips an overwrite replaces, leaving every other audio clip alone.
+    private func clearLinkedSound(ofTrack trackIndex: Int, start: Int, end: Int) {
+        let partners = Set(timeline.tracks[trackIndex].clips
+            .filter { $0.startFrame < end && $0.endFrame > start }
+            .flatMap { linkedPartnerIds(of: $0.id) })
+        guard !partners.isEmpty else { return }
+        let trackIds = timeline.tracks.filter { $0.type == .audio && $0.clips.contains { partners.contains($0.id) } }.map(\.id)
+        for id in trackIds {
+            guard let index = timeline.tracks.firstIndex(where: { $0.id == id }) else { continue }
+            let others = Set(timeline.tracks[index].clips.map(\.id)).subtracting(partners)
+            clearRegion(trackIndex: index, start: start, end: end, prune: false, excluding: others)
         }
     }
 

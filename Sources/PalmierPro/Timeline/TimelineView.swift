@@ -1019,7 +1019,7 @@ final class TimelineView: NSView, NSPopoverDelegate {
     ) {
         let h = Layout.trackHeight
         let fps = editor.timeline.fps
-        let plan = editor.resolveDropPlan(cursor: target, assets: assets, atFrame: frame, segments: segments)
+        let plan = editor.resolveDropPlan(cursor: target, assets: assets, atFrame: frame, segments: segments, ripple: externalDragIsRippleInsert)
 
         struct Ghost {
             let clip: Clip
@@ -1085,7 +1085,7 @@ final class TimelineView: NSView, NSPopoverDelegate {
               !assets.isEmpty,
               let target = externalDropTarget else { return nil }
 
-        let plan = editor.resolveDropPlan(cursor: target, assets: assets, atFrame: externalDragFrame, segments: externalDragSegments)
+        let plan = editor.resolveDropPlan(cursor: target, assets: assets, atFrame: externalDragFrame, segments: externalDragSegments, ripple: true)
         return editor.planRippleInsertPreview(dropPlan: plan, atFrame: externalDragFrame)
     }
 

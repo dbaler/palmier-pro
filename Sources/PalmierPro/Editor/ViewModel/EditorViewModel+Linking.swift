@@ -385,7 +385,7 @@ extension EditorViewModel {
     }
 
     /// Compute the ghost+commit plan for dropping `assets` at `atFrame` with the cursor over `cursor`.
-    func resolveDropPlan(cursor: TrackDropTarget, assets: [MediaAsset], atFrame: Int, segments: [String: ClosedRange<Double>] = [:]) -> DropPlan {
+    func resolveDropPlan(cursor: TrackDropTarget, assets: [MediaAsset], atFrame: Int, segments: [String: ClosedRange<Double>] = [:], ripple: Bool = false) -> DropPlan {
         var placements: [DropPlan.Placement] = []
         var c = atFrame
         for asset in assets where asset.type != .subtitle {
@@ -401,8 +401,42 @@ extension EditorViewModel {
         let hasAnyVisual = placements.contains(where: \.hasVisual)
         let hasAnyAudio = placements.contains(where: \.hasAudio)
         let visualTarget = hasAnyVisual ? resolveVisualDropTarget(cursor: cursor) : nil
-        let audioTarget = hasAnyAudio ? resolveAudioDropTarget(cursor: cursor) : nil
+        guard hasAnyAudio else { return DropPlan(placements: placements, visualTarget: visualTarget, audioTarget: nil) }
+        let audioOnly = placements.contains { !$0.hasVisual && $0.hasAudio }
+        let opensStoryline = ripple && isMagnetic && !audioOnly && primaryStorylineTrackIndex.map { visualTarget == .existingTrack($0) } == true
+        if ripple && !opensStoryline {
+            return DropPlan(placements: placements, visualTarget: visualTarget, audioTarget: resolveAudioDropTarget(cursor: cursor))
+        }
+        let sounding = placements.filter(\.hasAudio)
+        let span = sounding.map(\.startFrame).min()!..<sounding.map { $0.startFrame + $0.durationFrames }.max()!
+        let audioTarget = soundTarget(cursor: cursor, span: span, visualTarget: opensStoryline ? nil : visualTarget, opensStorylineAt: opensStoryline ? atFrame : nil)
         return DropPlan(placements: placements, visualTarget: visualTarget, audioTarget: audioTarget)
+    }
+
+    /// Where a drop's sound lands: a Position-tool drop onto an audio track overwrites it; otherwise the first audio track with room, else a new one.
+    private func soundTarget(cursor: TrackDropTarget, span: Range<Int>, visualTarget: TrackDropTarget?, opensStorylineAt insertFrame: Int?) -> TrackDropTarget {
+        if toolMode != .select, case .existingTrack(let index) = cursor,
+           timeline.tracks.indices.contains(index), timeline.tracks[index].type == .audio {
+            return cursor
+        }
+        let z = zones
+        guard z.trackCount > 0 else { return resolveAudioDropTarget(cursor: cursor) }
+        var replaced: Set<String> = []
+        if case .existingTrack(let v) = visualTarget, timeline.tracks.indices.contains(v) {
+            for clip in timeline.tracks[v].clips where clip.startFrame < span.upperBound && clip.endFrame > span.lowerBound {
+                replaced.formUnion(linkedPartnerIds(of: clip.id))
+            }
+        }
+        for i in z.firstAudioIndex..<z.trackCount {
+            let track = timeline.tracks[i]
+            let blocked = track.clips.contains { clip in
+                guard !replaced.contains(clip.id) else { return false }
+                if let insertFrame, track.syncLocked, clip.startFrame >= insertFrame { return false }
+                return clip.startFrame < span.upperBound && clip.endFrame > span.lowerBound
+            }
+            if !blocked { return .existingTrack(i) }
+        }
+        return .newTrackAt(z.trackCount)
     }
 
     /// Shared placement for media dropped on the timeline (panel assets and Finder files).
@@ -413,7 +447,7 @@ extension EditorViewModel {
         segments: [String: ClosedRange<Double>] = [:],
         ripple: Bool
     ) {
-        if ripple, let length = storylineInsertLength(dropPlan: resolveDropPlan(cursor: cursor, assets: assets, atFrame: atFrame, segments: segments)) {
+        if ripple, let length = storylineInsertLength(dropPlan: resolveDropPlan(cursor: cursor, assets: assets, atFrame: atFrame, segments: segments, ripple: true)) {
             undo.perform("Add Clips") {
                 guard openStorylineSpace(at: atFrame, length: length) else { return }
                 placeDroppedAssets(assets, cursor: cursor, atFrame: atFrame, segments: segments, ripple: false)

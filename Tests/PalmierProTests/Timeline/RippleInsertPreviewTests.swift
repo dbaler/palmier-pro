@@ -33,7 +33,7 @@ struct RippleInsertPreviewTests {
         let video = asset(id: "video", type: .video, duration: 2)
         let audio = asset(id: "audio", type: .audio, duration: 1)
 
-        let plan = e.resolveDropPlan(cursor: .existingTrack(0), assets: [video, audio], atFrame: 50)
+        let plan = e.resolveDropPlan(cursor: .existingTrack(0), assets: [video, audio], atFrame: 50, ripple: true)
         let preview = e.planRippleInsertPreview(dropPlan: plan, atFrame: 50)
 
         #expect(plan.visualAssets.map(\.id) == ["video"])
@@ -61,7 +61,7 @@ struct RippleInsertPreviewTests {
         let video = asset(id: "video", type: .video, duration: 2)
         let audio = asset(id: "audio", type: .audio, duration: 1)
 
-        let plan = e.resolveDropPlan(cursor: .existingTrack(0), assets: [video, audio], atFrame: 50)
+        let plan = e.resolveDropPlan(cursor: .existingTrack(0), assets: [video, audio], atFrame: 50, ripple: true)
         let preview = e.planRippleInsertPreview(dropPlan: plan, atFrame: 50)
 
         #expect(preview?.gapRangesByTrackIndex[2] == FrameRange(start: 50, end: 140))
@@ -81,7 +81,7 @@ struct RippleInsertPreviewTests {
         let video = asset(id: "video", type: .video, duration: 2)
         let audio = asset(id: "audio", type: .audio, duration: 1)
 
-        let plan = e.resolveDropPlan(cursor: .newTrackAt(1), assets: [video, audio], atFrame: 50)
+        let plan = e.resolveDropPlan(cursor: .newTrackAt(1), assets: [video, audio], atFrame: 50, ripple: true)
         let preview = e.planRippleInsertPreview(dropPlan: plan, atFrame: 50)
 
         #expect(plan.visualTarget == .newTrackAt(1))
