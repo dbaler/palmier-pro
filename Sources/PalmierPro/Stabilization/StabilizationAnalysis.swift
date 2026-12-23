@@ -3,7 +3,7 @@ import Foundation
 /// Per-frame camera motion of one media file, measured once and reused by every clip of it.
 struct StabilizationAnalysis: Codable, Sendable, Equatable {
     /// Bump when the measurement changes so cached results are recomputed.
-    static let currentVersion = 3
+    static let currentVersion = 2
 
     var version: Int = currentVersion
     /// Width ÷ height of the decoded (unrotated) frame.
