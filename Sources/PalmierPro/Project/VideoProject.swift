@@ -184,10 +184,14 @@ class VideoProject: NSDocument {
 
     private func performNextSave() {
         guard let request = saveQueue.first else { return }
-        if let date = try? request.url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate {
-            fileModificationDate = date
+        // A metadata read can stall for seconds on a sleeping network volume, so it stays off the main thread.
+        Task { @MainActor in
+            if let date = await FileIO.modificationDate(of: request.url) { fileModificationDate = date }
+            startSave(request)
         }
+    }
 
+    private func startSave(_ request: SaveRequest) {
         let coordinator = editorViewModel.projectPackageCoordinator
         captureSaveSnapshot()
         snapshotSourceProjectURL = fileURL
