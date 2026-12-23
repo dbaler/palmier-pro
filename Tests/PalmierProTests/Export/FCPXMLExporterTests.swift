@@ -1118,6 +1118,18 @@ struct FCPXMLNestExportTests {
         #expect(xml.contains("<asset-clip ref=\"asset1\""))
     }
 
+    @Test func finalCutSpineFillsAfterCarrierLongerThanItsChild() throws {
+        let resolver = try makeResolver(entries: [videoEntry(id: "v1")])
+        let child = Fixtures.timeline(tracks: [Fixtures.videoTrack(clips: [Fixtures.clip(mediaRef: "v1", start: 0, duration: 30)])])
+        let after = Fixtures.clip(id: "after", mediaRef: "v1", start: 60, duration: 30)
+        let parent = Fixtures.timeline(tracks: [Fixtures.videoTrack(clips: [carrier(for: child, start: 0, duration: 60), after])])
+        let byId = Dictionary(uniqueKeysWithValues: [child, parent].map { ($0.id, $0) })
+
+        let xml = FCPXMLExporter.render(timeline: parent, resolver: resolver, resolveTimeline: { byId[$0] }, target: .fcp)
+
+        #expect(xml.contains("<gap name=\"Gap\" offset=\"1s\" start=\"1s\" duration=\"1s\"/>"))
+    }
+
     @Test func linkedCarrierPairCollapsesIntoOneRefClip() throws {
         let resolver = try makeResolver(entries: [videoEntry(id: "v1", hasAudio: true)])
         let child = Fixtures.timeline(tracks: [

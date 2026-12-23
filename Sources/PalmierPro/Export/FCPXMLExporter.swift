@@ -399,8 +399,10 @@ enum FCPXMLExporter {
                 appendGap(until: clip.startFrame)
                 var node = entry.node
                 node.attributes.removeAll { $0.0 == "lane" }
-                segments.append((clip.startFrame, clip.endFrame, start, node))
-                cursor = clip.endFrame
+                // A nested carrier can emit less than its clip length when the child timeline is shorter.
+                let end = clip.startFrame + min(clip.durationFrames, emittedFrames(of: node) ?? clip.durationFrames)
+                segments.append((clip.startFrame, end, start, node))
+                cursor = end
             }
             appendGap(until: max(totalFrames, cursor))
             guard !segments.isEmpty else { return nil }
@@ -425,6 +427,14 @@ enum FCPXMLExporter {
                 segments[index].node.children.append(node)
             }
             return segments.map(\.node)
+        }
+
+        private func emittedFrames(of node: FCPXMLNode) -> Int? {
+            guard let duration = node.attributes.first(where: { $0.0 == "duration" }).flatMap({ parseRationalTime($0.1) }) else {
+                return nil
+            }
+            let frames = Double(duration.num * frameSeconds.den) / Double(duration.den * frameSeconds.num)
+            return Int(frames.rounded())
         }
 
         private func parseRationalTime(_ value: String) -> (num: Int, den: Int)? {
