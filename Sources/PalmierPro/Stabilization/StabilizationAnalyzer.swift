@@ -5,6 +5,7 @@ import VideoToolbox
 import Vision
 
 /// Measures per-frame camera motion with Vision's neural optical flow on downscaled frames.
+/// People are masked out so a selfie subject moving with the camera doesn't read as a still background.
 enum StabilizationAnalyzer {
     enum AnalysisError: Error, Equatable {
         case noVideoTrack
@@ -16,9 +17,13 @@ enum StabilizationAnalyzer {
     static let gridColumns = 32
     static let gridRows = 18
 
+    /// Fewest background grid points needed before people are excluded from the fit.
+    static let minimumBackgroundPoints = 48
+
     @concurrent
     static func analyze(
         url: URL,
+        excludingPeople: Bool = true,
         progress: @escaping @Sendable (Double) -> Void = { _ in }
     ) async throws -> StabilizationAnalysis {
         let asset = AVURLAsset(url: url)
@@ -51,14 +56,18 @@ enum StabilizationAnalyzer {
         var motions: [Similarity] = []
         var confidences: [Float] = []
         var previous: CVPixelBuffer?
+        var previousMask: PersonMask?
         while let sample = output.copyNextSampleBuffer() {
             try Task.checkCancellation()
             guard let image = CMSampleBufferGetImageBuffer(sample) else { continue }
             let time = CMSampleBufferGetPresentationTimeStamp(sample).seconds
             guard time.isFinite else { continue }
             let scaled = try scaler.scale(image)
+            let mask = excludingPeople ? autoreleasepool { PersonMask(frame: scaled) } : nil
             if let previous {
-                let fit = autoreleasepool { measureMotion(from: previous, to: scaled, flowScale: flowScale) }
+                let fit = autoreleasepool {
+                    measureMotion(from: previous, to: scaled, flowScale: flowScale, excluding: previousMask)
+                }
                 motions.append(fit?.motion ?? .identity)
                 confidences.append(Float(fit?.confidence ?? 0))
             } else {
@@ -67,6 +76,7 @@ enum StabilizationAnalyzer {
             }
             times.append(time)
             previous = scaled
+            previousMask = mask
             if times.count % 30 == 0 { progress(min(1, Double(times.count) / expectedFrames)) }
         }
         try Task.checkCancellation()
@@ -78,8 +88,10 @@ enum StabilizationAnalyzer {
     }
 
     /// Camera motion between two equally sized frames, in frame-height units.
-    static func measureMotion(from previous: CVPixelBuffer, to current: CVPixelBuffer, flowScale: FlowScale) -> CameraMotionFitter.Fit? {
-        let points = flowCorrespondences(from: previous, to: current, flowScale: flowScale)
+    static func measureMotion(
+        from previous: CVPixelBuffer, to current: CVPixelBuffer, flowScale: FlowScale, excluding mask: PersonMask? = nil
+    ) -> CameraMotionFitter.Fit? {
+        let points = backgroundPoints(flowCorrespondences(from: previous, to: current, flowScale: flowScale), excluding: mask)
         if let fit = CameraMotionFitter.fit(points), fit.confidence >= Double(StabilizationPathSolver.minimumConfidence) {
             return fit
         }
@@ -149,6 +161,15 @@ enum StabilizationAnalyzer {
         return points
     }
 
+    /// Drops points on people unless too little background would remain.
+    static func backgroundPoints(
+        _ points: [CameraMotionFitter.Correspondence], excluding mask: PersonMask?
+    ) -> [CameraMotionFitter.Correspondence] {
+        guard let mask else { return points }
+        let background = points.filter { !mask.containsPerson(x: $0.x0, y: $0.y0) }
+        return background.count >= minimumBackgroundPoints ? background : points
+    }
+
     /// Whole-frame registration, used when flow has no dominant motion (low texture, heavy blur).
     private static func registrationFit(from previous: CVPixelBuffer, to current: CVPixelBuffer) -> CameraMotionFitter.Fit? {
         let request = VNHomographicImageRegistrationRequest(targetedCVPixelBuffer: current, options: [:])
@@ -176,6 +197,48 @@ enum StabilizationAnalyzer {
 
     private static func evenWidth(aspect: Double) -> Int {
         max(2, Int((aspect * Double(analysisHeight) / 2).rounded()) * 2)
+    }
+}
+
+/// Where people are in a frame, from Vision person segmentation, sampled in frame-height units around the center.
+struct PersonMask {
+    private let values: [UInt8]
+    private let width: Int
+    private let height: Int
+    private let aspect: Double
+
+    init(values: [UInt8], width: Int, height: Int, aspect: Double) {
+        self.values = values
+        self.width = width
+        self.height = height
+        self.aspect = aspect
+    }
+
+    init?(frame: CVPixelBuffer) {
+        let request = VNGeneratePersonSegmentationRequest()
+        request.qualityLevel = .balanced
+        request.outputPixelFormat = kCVPixelFormatType_OneComponent8
+        let handler = VNImageRequestHandler(cvPixelBuffer: frame, options: [:])
+        guard (try? handler.perform([request])) != nil, let mask = request.results?.first?.pixelBuffer else { return nil }
+        let w = CVPixelBufferGetWidth(mask), h = CVPixelBufferGetHeight(mask)
+        guard w > 0, h > 0 else { return nil }
+        CVPixelBufferLockBaseAddress(mask, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(mask, .readOnly) }
+        guard let base = CVPixelBufferGetBaseAddress(mask)?.assumingMemoryBound(to: UInt8.self) else { return nil }
+        let rowBytes = CVPixelBufferGetBytesPerRow(mask)
+        var values = [UInt8](repeating: 0, count: w * h)
+        for row in 0..<h {
+            for col in 0..<w { values[row * w + col] = base[row * rowBytes + col] }
+        }
+        let frameAspect = Double(CVPixelBufferGetWidth(frame)) / Double(max(1, CVPixelBufferGetHeight(frame)))
+        self.init(values: values, width: w, height: h, aspect: frameAspect)
+    }
+
+    /// `x` and `y` are centered on the frame and measured in frame heights, as correspondences are.
+    func containsPerson(x: Double, y: Double) -> Bool {
+        let u = x / aspect + 0.5, v = y + 0.5
+        guard u >= 0, u < 1, v >= 0, v < 1 else { return false }
+        return values[Int(v * Double(height)) * width + Int(u * Double(width))] > 127
     }
 }
 
