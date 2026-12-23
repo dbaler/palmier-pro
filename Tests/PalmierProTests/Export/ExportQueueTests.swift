@@ -109,6 +109,38 @@ struct ExportQueueTests {
         #expect(queue.job(jobID)?.progress == 1)
     }
 
+    @Test func failedStabilizationAnalysisAddsJobWarning() async throws {
+        struct AnalysisFailed: Error {}
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("ExportQueueStabilization-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let media = directory.appendingPathComponent("clip.mov")
+        try Data([1]).write(to: media)
+        let stabilization = StabilizationService(storeDirectory: directory) { _, _ in throw AnalysisFailed() }
+        stabilization.requestAnalysis(mediaRef: "m", url: media)
+        let queue = ExportQueue()
+
+        let submission = try queue.enqueueVideo(
+            timeline: Fixtures.timeline(),
+            resolver: MediaResolver(manifest: { MediaManifest() }, projectURL: { nil }),
+            resolveTimeline: { _ in nil },
+            format: .h264,
+            resolution: .r720p,
+            missingMediaRefs: [],
+            stabilization: stabilization,
+            stabilizedMediaRefs: ["m"],
+            outputURL: directory.appendingPathComponent("out.mp4"),
+            source: .agent,
+            projectID: "test-project",
+            analyticsProjectID: nil
+        )
+
+        #expect(await waitUntil { queue.job(submission.jobID)?.status.isFinished == true })
+        let warnings = queue.job(submission.jobID)?.warnings ?? []
+        #expect(warnings.contains { $0.contains("without stabilization") && $0.contains("m") })
+    }
+
     private func enqueue(
         _ queue: ExportQueue,
         _ name: String,

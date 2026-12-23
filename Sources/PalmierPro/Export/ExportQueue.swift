@@ -121,6 +121,16 @@ final class ExportQueue {
             let analyses = needsAnalyses
                 ? await stabilization?.analyses(waitingFor: stabilizedMediaRefs) ?? [:]
                 : [:]
+            guard !Task.isCancelled else {
+                service.wasCancelled = true
+                return
+            }
+            let unstabilized = needsAnalyses ? stabilizedMediaRefs.subtracting(analyses.keys) : []
+            if !unstabilized.isEmpty {
+                service.warnings.append(
+                    "Rendered without stabilization because motion analysis is unavailable for media: \(unstabilized.sorted().joined(separator: ", "))"
+                )
+            }
             await service.export(
                 timeline: timeline,
                 resolver: resolver,
@@ -293,7 +303,7 @@ final class ExportQueue {
                 name: filename,
                 outputURL: outputURL,
                 size: service.lastReport?.outputSize,
-                warningCount: job(id)?.warningCount(service.lastReport) ?? 0
+                warningCount: job(id)?.warningCount(service.lastReport, added: service.warnings.count) ?? 0
             )
         } else if status == .failed {
             AppNotifications.exportFailed(name: filename, reason: service.error ?? "Export failed")
@@ -305,6 +315,7 @@ final class ExportQueue {
         jobs[index].status = status
         jobs[index].progress = status == .completed ? 1 : service.progress
         jobs[index].error = service.error
+        jobs[index].warnings += service.warnings
         if let report = service.lastPalmierReport {
             jobs[index].palmierReport = report
             jobs[index].warnings = report.warnings
@@ -335,10 +346,10 @@ final class ExportQueue {
 }
 
 private extension ExportJob {
-    func warningCount(_ mediaReport: ExportRunReport?) -> Int {
+    func warningCount(_ mediaReport: ExportRunReport?, added: Int) -> Int {
         if let palmierReport { return palmierReport.missing.count }
         if let mediaReport {
-            return mediaReport.offlineMediaRefs.count + mediaReport.unprocessableMediaRefs.count
+            return mediaReport.offlineMediaRefs.count + mediaReport.unprocessableMediaRefs.count + added
         }
         return warnings.count
     }

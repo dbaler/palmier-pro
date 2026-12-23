@@ -61,6 +61,36 @@ struct StabilizationServiceTests {
         #expect(service.statuses["m"] == .failed)
     }
 
+    @Test func cancelledWaiterResumesWhileAnalysisKeepsRunning() async throws {
+        let (directory, media) = try temporaryMedia()
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let service = StabilizationService(storeDirectory: directory) { _, _ in
+            try await Task.sleep(for: .seconds(3_600))
+            return Self.analysis
+        }
+        service.requestAnalysis(mediaRef: "m", url: media)
+        var resumed = false
+        let waiter = Task { @MainActor in
+            await service.waitForAnalyses(of: ["m"])
+            resumed = true
+        }
+        for _ in 0..<10 { await Task.yield() }
+
+        waiter.cancel()
+
+        #expect(await waitUntil { resumed })
+        #expect(service.statuses["m"] == .analyzing(progress: 0))
+        service.cancelAll()
+    }
+
+    private func waitUntil(_ condition: @escaping @MainActor () -> Bool) async -> Bool {
+        for _ in 0..<1_000 {
+            if condition() { return true }
+            await Task.yield()
+        }
+        return condition()
+    }
+
     @Test func repeatedRequestsRunOneAnalysis() async throws {
         let (directory, media) = try temporaryMedia()
         defer { try? FileManager.default.removeItem(at: directory) }

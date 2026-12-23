@@ -116,6 +116,8 @@ final class ExportService {
     var error: String?
     var lastReport: ExportRunReport?
     var lastPalmierReport: PalmierProjectExporter.Report?
+    /// Agent-facing warnings the queue adds to the job, such as clips rendered without stabilization.
+    var warnings: [String] = []
     var wasCancelled = false
     private(set) var didCommitOutput = false
     var onPhaseChange: ((Phase) -> Void)?

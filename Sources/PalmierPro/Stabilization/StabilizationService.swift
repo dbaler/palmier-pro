@@ -20,7 +20,7 @@ final class StabilizationService {
     @ObservationIgnored private var analyzedURLs: [String: URL] = [:]
     @ObservationIgnored private var pending: [(mediaRef: String, url: URL)] = []
     @ObservationIgnored private var running: (mediaRef: String, url: URL, task: Task<Void, Never>)?
-    @ObservationIgnored private var waiters: [String: [CheckedContinuation<Void, Never>]] = [:]
+    @ObservationIgnored private var waiters: [String: [UUID: CheckedContinuation<Void, Never>]] = [:]
     @ObservationIgnored private let storeDirectory: URL
     @ObservationIgnored private let analyze: @Sendable (URL, @escaping @Sendable (Double) -> Void) async throws -> StabilizationAnalysis
 
@@ -53,12 +53,25 @@ final class StabilizationService {
         requestAnalysis(mediaRef: mediaRef, url: url)
     }
 
-    /// Suspends until each listed media file is ready or has failed.
+    /// Suspends until each listed media file is ready or has failed, or the calling task is cancelled.
     func waitForAnalyses(of mediaRefs: Set<String>) async {
         for ref in mediaRefs {
+            guard !Task.isCancelled else { return }
             guard case .analyzing = statuses[ref] else { continue }
-            await withCheckedContinuation { waiters[ref, default: []].append($0) }
+            let id = UUID()
+            await withTaskCancellationHandler {
+                await withCheckedContinuation { continuation in
+                    waiters[ref, default: [:]][id] = continuation
+                    if Task.isCancelled { resumeWaiter(id, for: ref) }
+                }
+            } onCancel: {
+                Task { @MainActor [weak self] in self?.resumeWaiter(id, for: ref) }
+            }
         }
+    }
+
+    private func resumeWaiter(_ id: UUID, for mediaRef: String) {
+        waiters[mediaRef]?.removeValue(forKey: id)?.resume()
     }
 
     /// Ready analyses for `mediaRefs`, after waiting for any still running.
@@ -142,6 +155,6 @@ final class StabilizationService {
 
     private func finish(_ mediaRef: String, status: Status?) {
         statuses[mediaRef] = status
-        for waiter in waiters.removeValue(forKey: mediaRef) ?? [] { waiter.resume() }
+        for waiter in (waiters.removeValue(forKey: mediaRef) ?? [:]).values { waiter.resume() }
     }
 }
