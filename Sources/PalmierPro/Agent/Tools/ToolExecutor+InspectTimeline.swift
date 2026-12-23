@@ -58,12 +58,10 @@ extension ToolExecutor {
         generator.maximumSize = renderSize
         generator.requestedTimeToleranceBefore = .zero
         generator.requestedTimeToleranceAfter = .zero
-
-        let timescale = CMTimeScale(timeline.fps)
         var imageBlocks: [ToolResult.Block] = []
         var renderedFrames: [Int] = []
         for frame in sampledFrames {
-            let time = CMTime(value: CMTimeValue(frame), timescale: timescale)
+            let time = timeline.fps.time(forFrame: frame)
             guard let videoCG = try? await generator.image(at: time).image else { continue }
             // videoComposition already composites text via CustomVideoCompositor.
             let labeled = InspectFrameOverlay.apply(videoCG, caption: "f\(frame)")
@@ -74,7 +72,7 @@ extension ToolExecutor {
         guard !imageBlocks.isEmpty else { throw ToolError("Failed to render timeline frames.") }
 
         let meta: [String: Any] = [
-            "fps": timeline.fps,
+            "fps": timeline.fps.jsonValue,
             "width": Int(renderSize.width),
             "height": Int(renderSize.height),
             "totalFrames": totalFrames,

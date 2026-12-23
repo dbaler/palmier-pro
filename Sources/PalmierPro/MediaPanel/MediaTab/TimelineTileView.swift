@@ -79,7 +79,7 @@ struct TimelineTileView: View {
             HStack {
                 Spacer()
                 Text(verbatim: formatMediaTileDuration(
-                    Double(timeline.totalFrames) / Double(max(timeline.fps, 1))
+                    Double(timeline.totalFrames) / timeline.fps.framesPerSecond
                 ))
                     .font(.system(size: AppTheme.FontSize.micro, weight: AppTheme.FontWeight.medium))
                     .monospacedDigit()

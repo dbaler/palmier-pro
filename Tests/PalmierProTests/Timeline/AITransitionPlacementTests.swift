@@ -102,7 +102,7 @@ struct AITransitionPlacementTests {
         e.finalizeTransitionClip(placeholderId: "gen-1", asset: asset)
 
         let clip = e.timeline.tracks[0].clips.first { $0.mediaRef == "gen-1" }
-        let realFrames = Double(realSeconds) * Double(e.timeline.fps)
+        let realFrames = Double(realSeconds) * e.timeline.fps.framesPerSecond
         #expect(clip?.durationFrames == 60)
         #expect(clip?.speed == realFrames / 60)
         #expect(clip?.sourceFramesConsumed == Int(realFrames))

@@ -13,7 +13,7 @@ enum FrameRenderer {
         context: CIContext
     ) {
         let renderRect = CGRect(origin: .zero, size: instruction.renderSize)
-        let frame = Int((compositionTime.seconds * Double(instruction.fps)).rounded())
+        let frame = Int((compositionTime.seconds * instruction.fps.framesPerSecond).rounded())
 
         let base = CIImage(color: .black).cropped(to: renderRect)
         let accum = composite(

@@ -402,7 +402,7 @@ final class EditorViewModel {
             "tracks": timeline.tracks.count,
             "clips": clipCount,
             "totalFrames": timeline.totalFrames,
-            "fps": timeline.fps,
+            "fps": timeline.fps.jsonValue,
             "media": mediaAssets.count,
             "mediaByType": mediaCounts,
             "offlineMedia": offlineMediaRefs.count,

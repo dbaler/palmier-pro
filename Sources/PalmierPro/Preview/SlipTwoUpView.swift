@@ -6,7 +6,7 @@ struct SlipPreviewState: Equatable {
     let url: URL
     let inSourceFrame: Int
     let outSourceFrame: Int
-    let fps: Int
+    let fps: FrameRate
 }
 
 /// FCP-style two-up: the slipped clip's new first and last frame, updating live during the drag.
@@ -96,16 +96,14 @@ struct SlipTwoUpView: View {
 /// run on the cooperative pool, never the UI executor, and both frames come from a single
 /// generator per refresh.
 private enum SlipFrameLoader {
-    static func frames(inSourceFrame: Int, outSourceFrame: Int, url: URL, fps: Int) async -> (start: CGImage?, end: CGImage?) {
-        guard fps > 0 else { return (nil, nil) }
-        let timescale = CMTimeScale(fps)
+    static func frames(inSourceFrame: Int, outSourceFrame: Int, url: URL, fps: FrameRate) async -> (start: CGImage?, end: CGImage?) {
         let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: 960, height: 960)
         generator.requestedTimeToleranceBefore = .zero
-        generator.requestedTimeToleranceAfter = CMTime(value: 1, timescale: timescale)
-        let inTime = CMTime(value: CMTimeValue(max(0, inSourceFrame)), timescale: timescale)
-        let outTime = CMTime(value: CMTimeValue(max(0, outSourceFrame)), timescale: timescale)
+        generator.requestedTimeToleranceAfter = fps.frameDuration
+        let inTime = fps.time(forFrame: max(0, inSourceFrame))
+        let outTime = fps.time(forFrame: max(0, outSourceFrame))
         var start: CGImage?
         var end: CGImage?
         for await result in generator.images(for: [inTime, outTime]) {

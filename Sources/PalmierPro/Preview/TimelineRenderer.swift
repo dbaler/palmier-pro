@@ -23,7 +23,6 @@ enum TimelineRenderer {
         includeAudio: Bool = true,
         preset: String = AVAssetExportPresetMediumQuality
     ) async throws -> URL {
-        guard timeline.fps > 0 else { throw RenderError(reason: "invalid fps") }
         guard frameCount > 0 else { throw RenderError(reason: "empty selection") }
 
         let canvas = CGSize(width: timeline.width, height: timeline.height)
@@ -51,11 +50,9 @@ enum TimelineRenderer {
         }
 
         session.videoComposition = result.videoComposition
-
-        let timescale = CMTimeScale(timeline.fps)
         session.timeRange = CMTimeRange(
-            start: CMTime(value: CMTimeValue(startFrame), timescale: timescale),
-            duration: CMTime(value: CMTimeValue(frameCount), timescale: timescale)
+            start: timeline.fps.time(forFrame: startFrame),
+            duration: timeline.fps.time(forFrame: frameCount)
         )
 
         let outputURL = FileManager.default.temporaryDirectory

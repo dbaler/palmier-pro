@@ -29,7 +29,7 @@ extension EditorViewModel {
     }
 
     struct TimelineTranscriptDocument: Sendable {
-        let fps: Int
+        let fps: FrameRate
         let rows: [TimelineTranscriptRow]
         let sourceTrackId: String?
         let sourceCaptionGroupId: String?

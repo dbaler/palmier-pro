@@ -608,7 +608,7 @@ struct ExportView: View {
     }
 
     private var estimatedFileSize: String {
-        let seconds = Double(exportTimeline.totalFrames) / Double(max(1, exportTimeline.fps))
+        let seconds = Double(exportTimeline.totalFrames) / exportTimeline.fps.framesPerSecond
         // Bitrate scales with output pixel area, so any resolution (incl. 2K / native) is covered.
         let out = resolution.renderSize(for: CGSize(width: exportTimeline.width, height: exportTimeline.height))
         let megapixels = Double(out.width * out.height) / 1_000_000

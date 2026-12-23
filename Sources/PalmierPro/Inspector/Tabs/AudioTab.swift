@@ -118,7 +118,7 @@ extension InspectorView {
 
     @ViewBuilder
     private func fadeRow(label: String, clips: [Clip], edge: FadeEdge) -> some View {
-        let fps = Double(max(1, editor.timeline.fps))
+        let fps = editor.timeline.fps.framesPerSecond
         let single = clips.count == 1 ? clips.first : nil
         let maxSeconds = single.map { Double($0.durationFrames) / fps } ?? 60.0
         let actionName = edge == .left ? "Change Fade In" : "Change Fade Out"

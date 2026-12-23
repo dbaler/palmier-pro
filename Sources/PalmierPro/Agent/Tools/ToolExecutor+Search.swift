@@ -17,7 +17,7 @@ extension ToolExecutor {
             restrict = [try asset(ref, editor: editor).id]
         }
 
-        var payload: [String: Any] = ["timelineFps": editor.timeline.fps]
+        var payload: [String: Any] = ["timelineFps": editor.timeline.fps.jsonValue]
         if scope != "spoken" {
             let (moments, index) = await visualResults(editor, query: query, limit: limit, restrict: restrict)
             payload["moments"] = moments

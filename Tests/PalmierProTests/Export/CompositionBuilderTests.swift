@@ -60,16 +60,6 @@ struct CompositionBuildValidationTests {
         return nil
     }
 
-    @Test func zeroFpsThrowsInvalidTimelineError() async {
-        var timeline = Fixtures.timeline()
-        timeline.fps = 0
-        await #expect(throws: CompositionBuilder.InvalidTimelineError.self) {
-            _ = try await CompositionBuilder.build(
-                timeline: timeline, resolveURL: unreachable, renderSize: renderSize
-            )
-        }
-    }
-
     @Test func zeroWidthThrowsInvalidTimelineError() async {
         var timeline = Fixtures.timeline()
         timeline.width = 0
@@ -352,8 +342,8 @@ struct CompositionBuildAudioTrackTests {
         #expect(mutedRamp.end == 0)
         #expect(
             mutedRamp.range == CMTimeRange(
-                start: CMTime(value: CMTimeValue(muted.startFrame), timescale: CMTimeScale(timeline.fps)),
-                end: CMTime(value: CMTimeValue(muted.endFrame), timescale: CMTimeScale(timeline.fps))
+                start: timeline.fps.time(forFrame: muted.startFrame),
+                end: timeline.fps.time(forFrame: muted.endFrame)
             )
         )
 
@@ -362,8 +352,8 @@ struct CompositionBuildAudioTrackTests {
         #expect(nextRamp.end == 1)
         #expect(
             nextRamp.range == CMTimeRange(
-                start: CMTime(value: CMTimeValue(next.startFrame), timescale: CMTimeScale(timeline.fps)),
-                end: CMTime(value: CMTimeValue(next.endFrame), timescale: CMTimeScale(timeline.fps))
+                start: timeline.fps.time(forFrame: next.startFrame),
+                end: timeline.fps.time(forFrame: next.endFrame)
             )
         )
     }
@@ -395,12 +385,12 @@ struct CompositionBuildAudioTrackTests {
         // The retimed clip occupies exactly [24,48) with 48 source frames scaled in,
         // and the following clip still lands at [48,72).
         let track = try #require(audioMappings.first?.compositionTrack)
-        let ts = CMTimeScale(timeline.fps)
+        let fps = timeline.fps
         let mappings = track.segments.filter { !$0.isEmpty }.map(\.timeMapping)
         #expect(mappings.count == 3)
-        #expect(mappings[1].target == CMTimeRange(start: CMTime(value: 24, timescale: ts), duration: CMTime(value: 24, timescale: ts)))
-        #expect(mappings[1].source.duration == CMTime(value: 48, timescale: ts))
-        #expect(mappings[2].target.start == CMTime(value: 48, timescale: ts))
+        #expect(mappings[1].target == CMTimeRange(start: fps.time(forFrame: 24), duration: fps.time(forFrame: 24)))
+        #expect(mappings[1].source.duration == fps.time(forFrame: 48))
+        #expect(mappings[2].target.start == fps.time(forFrame: 48))
     }
 
     @Test func fractionalSpeedAudioUsesTruncatedSourceFramesForCompositionInsertion() async throws {
@@ -432,7 +422,7 @@ struct CompositionBuildAudioTrackTests {
 
         let audioMapping = try #require(result.trackMappings.first { !$0.isVideo })
         let mediaSegment = try #require(audioMapping.compositionTrack.segments.first { !$0.isEmpty })
-        let expectedSourceSeconds = Double(13) / Double(timeline.fps)
+        let expectedSourceSeconds = Double(13) / timeline.fps.framesPerSecond
         #expect(abs(mediaSegment.timeMapping.source.duration.seconds - expectedSourceSeconds) <= 1.0 / Double(sourceTimescale))
         #expect(mediaSegment.timeMapping.source.duration.timescale == sourceTimescale)
         #expect(mediaSegment.timeMapping.target.duration == CMTime(value: 13, timescale: 24))
@@ -446,13 +436,13 @@ struct CompositionBuildAudioTrackTests {
     private func volumeRamp(
         _ params: AVAudioMixInputParameters,
         atFrame frame: Int,
-        fps: Int
+        fps: FrameRate
     ) -> (start: Float, end: Float, range: CMTimeRange)? {
         var start: Float = -1
         var end: Float = -1
         var range = CMTimeRange()
         let found = params.getVolumeRamp(
-            for: CMTime(value: CMTimeValue(frame), timescale: CMTimeScale(fps)),
+            for: fps.time(forFrame: frame),
             startVolume: &start,
             endVolume: &end,
             timeRange: &range

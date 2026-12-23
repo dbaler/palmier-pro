@@ -75,7 +75,7 @@ enum FrameCaptureRenderer {
         generator.requestedTimeToleranceBefore = .zero
         generator.requestedTimeToleranceAfter = .zero
 
-        let time = CMTime(value: CMTimeValue(frame), timescale: CMTimeScale(timeline.fps))
+        let time = timeline.fps.time(forFrame: frame)
         let image = try await generateImage(using: generator, at: time).image
         return try stage(image, actualSourceSeconds: nil)
     }

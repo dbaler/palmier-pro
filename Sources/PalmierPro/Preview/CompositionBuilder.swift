@@ -49,13 +49,13 @@ enum CompositionBuilder {
         }
     ) async throws -> CompositionResult {
         Log.preview.info("build fps=\(timeline.fps) size=\(timeline.width)x\(timeline.height) tracks=\(timeline.tracks.count)")
-        guard timeline.fps > 0, timeline.width > 0, timeline.height > 0 else {
+        guard timeline.width > 0, timeline.height > 0 else {
             Log.preview.fault("build: invalid timeline fps=\(timeline.fps) size=\(timeline.width)x\(timeline.height)")
             throw InvalidTimelineError(reason: "fps=\(timeline.fps) size=\(timeline.width)x\(timeline.height)")
         }
         let ctx = BuildContext(
             composition: AVMutableComposition(),
-            timescale: CMTimeScale(timeline.fps),
+            fps: timeline.fps,
             renderSize: renderSize,
             resolveURL: resolveURL,
             resolveSourceSize: resolveSourceSize,
@@ -83,7 +83,7 @@ enum CompositionBuilder {
 
         // Opaque black background layer (bottommost) for full timeline
         let lastVideoEnd = ctx.trackMappings.filter(\.isVideo).map(\.endTime).max() ?? .zero
-        let desiredDuration = max(CMTime(value: CMTimeValue(timeline.totalFrames), timescale: ctx.timescale), lastVideoEnd)
+        let desiredDuration = max(ctx.fps.time(forFrame: timeline.totalFrames), lastVideoEnd)
         if desiredDuration > .zero {
             if let mapping = try await insertBlackBackground(
                 composition: ctx.composition,
@@ -120,7 +120,7 @@ enum CompositionBuilder {
     /// Everything a build pass threads through insertion: inputs plus accumulators.
     private final class BuildContext {
         let composition: AVMutableComposition
-        let timescale: CMTimeScale
+        let fps: FrameRate
         let renderSize: CGSize
         let resolveURL: @Sendable (String) -> URL?
         let resolveSourceSize: @Sendable (String) -> CGSize?
@@ -140,7 +140,7 @@ enum CompositionBuilder {
 
         init(
             composition: AVMutableComposition,
-            timescale: CMTimeScale,
+            fps: FrameRate,
             renderSize: CGSize,
             resolveURL: @escaping @Sendable (String) -> URL?,
             resolveSourceSize: @escaping @Sendable (String) -> CGSize?,
@@ -150,7 +150,7 @@ enum CompositionBuilder {
             loadTracks: @escaping @Sendable (AVURLAsset, AVMediaType) async throws -> [AVAssetTrack]
         ) {
             self.composition = composition
-            self.timescale = timescale
+            self.fps = fps
             self.renderSize = renderSize
             self.resolveURL = resolveURL
             self.resolveSourceSize = resolveSourceSize
@@ -308,7 +308,7 @@ enum CompositionBuilder {
             guard let track = compTrack else { continue }
             await recordSourceGeometry(for: clip, sourceTrack: source.track, ctx: ctx)
             if await insertClip(clip, sourceAsset: source.asset, sourceTrack: source.track,
-                                into: track, cursor: &cursor, timescale: ctx.timescale) {
+                                into: track, cursor: &cursor, fps: ctx.fps) {
                 inserted.append(clip)
                 previousEndFrame = clip.endFrame
             }
@@ -363,7 +363,7 @@ enum CompositionBuilder {
             }
             guard let track = compTrack else { continue }
             if await insertClip(clip, sourceAsset: source.asset, sourceTrack: source.track,
-                                into: track, cursor: &cursor, timescale: ctx.timescale) {
+                                into: track, cursor: &cursor, fps: ctx.fps) {
                 inserted.append(clip)
                 if nest == nil, await insertDenoisedTwin(clip, parentTrackIndex: parentTrackIndex, ctx: ctx) {
                     blendedClipIds.insert(clip.id)
@@ -398,7 +398,7 @@ enum CompositionBuilder {
         var cursor = CMTime.zero
         guard await insertClip(
             clip, sourceAsset: asset, sourceTrack: sourceTrack,
-            into: compTrack, cursor: &cursor, timescale: ctx.timescale
+            into: compTrack, cursor: &cursor, fps: ctx.fps
         ) else {
             ctx.composition.removeTrack(compTrack)
             return false
@@ -450,14 +450,14 @@ enum CompositionBuilder {
         sourceTrack: AVAssetTrack,
         into compTrack: AVMutableCompositionTrack,
         cursor: inout CMTime,
-        timescale: CMTimeScale
+        fps: FrameRate
     ) async -> Bool {
-        let clipStart = CMTime(value: CMTimeValue(clip.startFrame), timescale: timescale)
+        let clipStart = fps.time(forFrame: clip.startFrame)
         let trimStartFrame = clip.mediaType == .image ? max(0, clip.trimStartFrame) : clip.trimStartFrame
-        let sourceTimescale = (try? await sourceTrack.load(.naturalTimeScale)) ?? timescale
-        let startSeconds = Double(trimStartFrame) / Double(timescale)
+        let sourceTimescale = (try? await sourceTrack.load(.naturalTimeScale)) ?? 600
+        let startSeconds = Double(trimStartFrame) / fps.framesPerSecond
         let trimStart = CMTime(seconds: startSeconds, preferredTimescale: sourceTimescale)
-        let clipDuration = CMTime(value: CMTimeValue(clip.durationFrames), timescale: timescale)
+        let clipDuration = fps.time(forFrame: clip.durationFrames)
 
         if clipStart > cursor {
             let gap = clipStart - cursor
@@ -467,7 +467,7 @@ enum CompositionBuilder {
         let sourceFrames = clip.speed == 1.0
             ? clip.durationFrames
             : max(1, Int(Double(clip.durationFrames) * clip.speed))
-        let durationSeconds = Double(sourceFrames) / Double(timescale)
+        let durationSeconds = Double(sourceFrames) / fps.framesPerSecond
         var sourceDuration = CMTime(seconds: durationSeconds, preferredTimescale: sourceTimescale)
         // Baked sources can be a hair shorter than the original; clamp instead of throwing.
         if let assetDuration = try? await sourceAsset.load(.duration), assetDuration.isNumeric {
@@ -572,7 +572,7 @@ enum CompositionBuilder {
         renderSize: CGSize,
         stabilizationAnalyses: [String: StabilizationAnalysis] = [:]
     ) -> (audioMix: AVMutableAudioMix, videoComposition: AVVideoComposition) {
-        let timescale = CMTimeScale(timeline.fps)
+        let fps = timeline.fps
 
         let audioMix = AVMutableAudioMix()
         audioMix.inputParameters = trackMappings.filter { !$0.isVideo }.compactMap { mapping in
@@ -590,7 +590,7 @@ enum CompositionBuilder {
                 // Prefer the live carrier so nest volume/fade edits apply on refresh.
                 let liveCarrier = parentTrack.clips.first { $0.id == carrier.id } ?? carrier
                 for clip in clips {
-                    emitVolumeEnvelope(params: params, clip: clip, timescale: timescale, carrier: liveCarrier)
+                    emitVolumeEnvelope(params: params, clip: clip, fps: fps, carrier: liveCarrier)
                 }
                 return params
             case .timeline(let trackIndex, let clipIds):
@@ -609,7 +609,7 @@ enum CompositionBuilder {
                     let gain: Float = mapping.wetAudio
                         ? strength
                         : (mapping.blendedClipIds.contains(clip.id) ? 1 - strength : 1)
-                    emitVolumeEnvelope(params: params, clip: clip, timescale: timescale, gain: gain)
+                    emitVolumeEnvelope(params: params, clip: clip, fps: fps, gain: gain)
                     prevEndFrame = clip.startFrame + clip.durationFrames
                 }
                 return params
@@ -618,7 +618,7 @@ enum CompositionBuilder {
 
         var vcConfig = AVVideoComposition.Configuration()
         vcConfig.renderSize = renderSize
-        vcConfig.frameDuration = CMTime(value: 1, timescale: timescale)
+        vcConfig.frameDuration = fps.frameDuration
 
         vcConfig.customVideoCompositorClass = CustomVideoCompositor.self
         vcConfig.instructions = compositorInstructions(
@@ -645,8 +645,8 @@ enum CompositionBuilder {
         renderSize: CGSize,
         stabilizationAnalyses: [String: StabilizationAnalysis]
     ) -> [CompositorInstruction] {
-        let timescale = CMTimeScale(timeline.fps)
-        func cmTime(_ frame: Int) -> CMTime { CMTime(value: CMTimeValue(frame), timescale: timescale) }
+        let fps = timeline.fps
+        func cmTime(_ frame: Int) -> CMTime { fps.time(forFrame: frame) }
         struct Slot { let trackID: CMPersistentTrackID; let natSize: CGSize; let transform: CGAffineTransform }
         struct Entry { let start: CMTime; let end: CMTime; let plan: LayerPlan }
 
@@ -848,7 +848,7 @@ enum CompositionBuilder {
     private static func emitVolumeEnvelope(
         params: AVMutableAudioMixInputParameters,
         clip: Clip,
-        timescale: CMTimeScale,
+        fps: FrameRate,
         carrier: Clip? = nil,
         gain: Float = 1
     ) {
@@ -862,8 +862,8 @@ enum CompositionBuilder {
         }
         if kfs.isEmpty && !hasFade && !carrierVaries {
             let volume = Float(clip.volumeAt(frame: clip.startFrame) * gainAt(clip.startFrame)) * gain
-            let start = CMTime(value: CMTimeValue(clip.startFrame), timescale: timescale)
-            let end = CMTime(value: CMTimeValue(clip.endFrame), timescale: timescale)
+            let start = fps.time(forFrame: clip.startFrame)
+            let end = fps.time(forFrame: clip.endFrame)
             guard volume.isFinite, end > start else { return }
             params.setVolumeRamp(
                 fromStartVolume: volume,
@@ -904,7 +904,7 @@ enum CompositionBuilder {
         emitEnvelopeRamps(
             clip: clip,
             kfs: kfs,
-            timescale: timescale,
+            fps: fps,
             extraOffsets: extraOffsets,
             sampleAt: { Float(clip.volumeAt(frame: clip.startFrame + $0) * gainAt(clip.startFrame + $0)) * gain },
             emit: { start, end, range in
@@ -917,7 +917,7 @@ enum CompositionBuilder {
     private static func emitEnvelopeRamps(
         clip: Clip,
         kfs: [Keyframe<Double>],
-        timescale: CMTimeScale,
+        fps: FrameRate,
         extraOffsets: [Int] = [],
         sampleAt: (Int) -> Float,
         emit: (Float, Float, CMTimeRange) -> Void
@@ -956,8 +956,8 @@ enum CompositionBuilder {
         for i in offsets.indices.dropLast() {
             let aOff = offsets[i], bOff = offsets[i + 1]
             guard bOff > aOff else { continue }
-            let aT = CMTime(value: CMTimeValue(clip.startFrame + aOff), timescale: timescale)
-            let bT = CMTime(value: CMTimeValue(clip.startFrame + bOff), timescale: timescale)
+            let aT = fps.time(forFrame: clip.startFrame + aOff)
+            let bT = fps.time(forFrame: clip.startFrame + bOff)
             guard bT > aT else { continue }
             emit(sampleAt(aOff), sampleAt(bOff), CMTimeRange(start: aT, end: bT))
         }

@@ -556,7 +556,7 @@ class VideoProject: NSDocument {
                     // Aspect-preserving box; frame is ~640px on the long edge.
                     generator.maximumSize = CGSize(width: maxPixelSize, height: maxPixelSize)
                     generator.appliesPreferredTrackTransform = true
-                    let time = CMTime(value: CMTimeValue(candidate.trimStartFrame), timescale: CMTimeScale(max(fps, 1)))
+                    let time = fps.time(forFrame: candidate.trimStartFrame)
                     guard let cgImage = try? await generator.image(at: time).image else { continue }
                     return NSBitmapImageRep(cgImage: cgImage).representation(using: .jpeg, properties: [.compressionFactor: 0.7])
                 } else if let image = ImageEncoder.thumbnail(url: candidate.url, maxPixelSize: maxPixelSize),

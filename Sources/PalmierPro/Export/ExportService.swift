@@ -224,7 +224,7 @@ final class ExportService {
                 "tracks": timeline.tracks.count,
                 "clips": timeline.tracks.reduce(0) { $0 + $1.clips.count },
                 "totalFrames": timeline.totalFrames,
-                "fps": timeline.fps
+                "fps": timeline.fps.jsonValue
             ]
         )
         videoAnalytics.begin()

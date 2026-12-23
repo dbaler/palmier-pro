@@ -80,7 +80,7 @@ extension EditorViewModel {
         let projectId = self.projectId
         let assets = mediaAssets.filter { $0.type == .audio || ($0.type == .video && $0.hasAudio) }
         // Cloud transcripts cache under the transcribed source range; mirror the transcript tool's math.
-        let rate = Double(max(1, timeline.fps))
+        let rate = timeline.fps.framesPerSecond
         var rangesByRef: [String: ClosedRange<Double>] = [:]
         for clip in captionTargets(ids: []) {
             let span = CaptionTranscriptMapper.sourceSpan(for: clip)

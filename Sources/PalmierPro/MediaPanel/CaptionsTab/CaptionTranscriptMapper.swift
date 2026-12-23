@@ -7,16 +7,16 @@ enum CaptionTranscriptMapper {
         return (start, start + Double(clip.durationFrames) * max(clip.speed, 0.0001))
     }
 
-    static func sourceUnion(for mediaRef: String, clips: [Clip], fps: Int, paddingSeconds: Double = 1.0) -> ClosedRange<Double>? {
-        let rate = Double(fps)
+    static func sourceUnion(for mediaRef: String, clips: [Clip], fps: FrameRate, paddingSeconds: Double = 1.0) -> ClosedRange<Double>? {
+        let rate = fps.framesPerSecond
         let spans = clips.filter { $0.mediaRef == mediaRef }.map { sourceSpan(for: $0) }
         guard rate > 0, let lo = spans.map(\.start).min(), let hi = spans.map(\.end).max(), hi > lo else { return nil }
         return max(lo / rate - paddingSeconds, 0)...(hi / rate + paddingSeconds)
     }
 
-    static func spokenWordCount(in clip: Clip, result: TranscriptionResult, fps: Int) -> Int {
+    static func spokenWordCount(in clip: Clip, result: TranscriptionResult, fps: FrameRate) -> Int {
         let visible = sourceSpan(for: clip)
-        let rate = Double(fps)
+        let rate = fps.framesPerSecond
         return result.words.reduce(0) { count, word in
             guard let start = word.start, let end = word.end else { return count }
             let midFrame = (start + end) / 2 * rate
@@ -27,14 +27,14 @@ enum CaptionTranscriptMapper {
     static func phrases(
         for clip: Clip,
         result: TranscriptionResult,
-        fps: Int,
+        fps: FrameRate,
         maxWords: Int?,
         maxCharacters: Int?,
         fits: (String) -> Bool
     ) -> [CaptionBuilder.Phrase] {
         let hasWordTimings = result.words.contains { $0.start != nil && $0.end != nil }
         let source = sourceSpan(for: clip)
-        let rate = Double(fps)
+        let rate = fps.framesPerSecond
         guard rate > 0 else { return [] }
         let visibleStart = source.start / rate
         let visibleEnd = source.end / rate

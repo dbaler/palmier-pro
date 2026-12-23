@@ -182,8 +182,8 @@ extension ToolExecutor {
             "format": format.displayName,
             "timeline": timeline.name,
             "durationFrames": timeline.totalFrames,
-            "durationSeconds": Double(timeline.totalFrames) / Double(max(1, timeline.fps)),
-            "fps": timeline.fps,
+            "durationSeconds": Double(timeline.totalFrames) / timeline.fps.framesPerSecond,
+            "fps": timeline.fps.jsonValue,
             "note": "The export is available in the Export dialog.",
         ]
         if !warnings.isEmpty { payload["warnings"] = warnings }

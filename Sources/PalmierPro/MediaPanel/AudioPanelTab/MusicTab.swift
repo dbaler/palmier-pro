@@ -45,7 +45,7 @@ struct MusicSection: View {
 
     private var spanSeconds: Double {
         guard let source else { return 0 }
-        return Double(source.frameCount) / Double(max(1, editor.timeline.fps))
+        return Double(source.frameCount) / editor.timeline.fps.framesPerSecond
     }
 
     /// Where a text-to-music clip lands: the marked range start, else the playhead.
@@ -268,7 +268,7 @@ struct MusicSection: View {
     }
 
     private func clock(_ frame: Int) -> String {
-        let total = Double(frame) / Double(max(1, editor.timeline.fps))
+        let total = Double(frame) / editor.timeline.fps.framesPerSecond
         let m = Int(total) / 60
         let s = Int(total) % 60
         return String(format: "%d:%02d", m, s)
@@ -304,7 +304,7 @@ struct MusicSection: View {
         let trimmed = trimmedPrompt.isEmpty ? nil : trimmedPrompt
         let submission: MusicGenerationSubmission
         if isTextMode {
-            let frameCount = max(1, Int(textDuration * Double(max(1, editor.timeline.fps))))
+            let frameCount = max(1, Int(textDuration * editor.timeline.fps.framesPerSecond))
             submission = MusicGenerationSubmission(
                 mode: .textToMusic, model: model, prompt: trimmed,
                 source: .init(startFrame: textPlacementFrame, frameCount: frameCount),

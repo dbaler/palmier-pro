@@ -674,7 +674,7 @@ final class VideoEngine {
     }
 
     private func playerTime(forPreviewFrame frame: Int) -> CMTime? {
-        guard let fps = editor?.timeline.fps, fps > 0 else { return nil }
+        guard let fps = editor?.timeline.fps else { return nil }
         return SourceMediaTimebase.absoluteTime(
             relativeFrame: frame,
             fps: fps,
@@ -812,13 +812,9 @@ final class VideoEngine {
         return Self.frameCount(for: compositionDuration, fps: editor.timeline.fps)
     }
 
-    nonisolated static func frameCount(for duration: CMTime, fps: Int) -> Int {
-        guard duration.isNumeric,
-              let timescale = CMTimeScale(exactly: fps),
-              timescale > 0 else { return 0 }
-        let scaled = CMTimeConvertScale(duration, timescale: timescale, method: .roundHalfAwayFromZero)
-        guard let frames = Int(exactly: scaled.value) else { return 0 }
-        return max(0, frames)
+    nonisolated static func frameCount(for duration: CMTime, fps: FrameRate) -> Int {
+        guard duration.isNumeric else { return 0 }
+        return max(0, fps.frame(at: duration))
     }
 
     private static let interactiveSeekInterval: TimeInterval = 1.0 / 30.0

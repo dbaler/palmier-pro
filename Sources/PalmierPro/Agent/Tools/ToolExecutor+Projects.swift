@@ -177,7 +177,7 @@ extension ToolExecutor {
             "status": status,
             "name": doc.displayName ?? Project.defaultProjectName,
             "path": doc.fileURL?.path ?? "",
-            "fps": editor.timeline.fps,
+            "fps": editor.timeline.fps.jsonValue,
             "resolution": "\(editor.timeline.width)x\(editor.timeline.height)",
             "mediaCount": editor.mediaAssets.count,
             "canGenerate": Self.canGenerate,

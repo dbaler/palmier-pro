@@ -187,16 +187,16 @@ private struct CaptionAnimatedPreview: View {
     @State private var image: NSImage?
     @Environment(\.displayScale) private var displayScale
 
-    private static let fps = 30
+    private static let fps: FrameRate = 30
     private var preset: TextAnimation.Preset { clip.textAnimation?.preset ?? .none }
 
     var body: some View {
         if preset == .none {
             frameView(at: 0)
         } else {
-            SwiftUI.TimelineView(.periodic(from: start, by: 1.0 / Double(Self.fps))) { ctx in
+            SwiftUI.TimelineView(.periodic(from: start, by: 1.0 / Self.fps.framesPerSecond)) { ctx in
                 frameView(
-                    at: Int(ctx.date.timeIntervalSince(start) * Double(Self.fps))
+                    at: Int(ctx.date.timeIntervalSince(start) * Self.fps.framesPerSecond)
                         % CaptionPreviewRender.loopFrames(preset)
                 )
             }

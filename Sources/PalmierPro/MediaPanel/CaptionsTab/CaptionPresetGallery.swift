@@ -42,7 +42,7 @@ private struct CaptionPresetCell: View {
 
     private static let sample = "Aa Bb Cc"
     private static let cell = CGSize(width: 84, height: 48)
-    private static let fps = 30
+    private static let fps: FrameRate = 30
     private var loopFrames: Int { CaptionPreviewRender.loopFrames(preset) }
 
     var body: some View {
@@ -72,8 +72,8 @@ private struct CaptionPresetCell: View {
     @ViewBuilder private var content: some View {
         // Animate on hover or when selected; otherwise a settled poster frame.
         if preset != .none, hovering || selected {
-            SwiftUI.TimelineView(.periodic(from: start, by: 1.0 / Double(Self.fps))) { ctx in
-                cellImage(frame: Int(ctx.date.timeIntervalSince(start) * Double(Self.fps)) % loopFrames)
+            SwiftUI.TimelineView(.periodic(from: start, by: 1.0 / Self.fps.framesPerSecond)) { ctx in
+                cellImage(frame: Int(ctx.date.timeIntervalSince(start) * Self.fps.framesPerSecond) % loopFrames)
             }
         } else {
             cellImage(frame: loopFrames - 1)

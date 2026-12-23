@@ -16,7 +16,7 @@ struct TimelineViewState: Codable, Sendable, Equatable {
 struct Timeline: Codable, Sendable, Equatable, Identifiable {
     var id: String = UUID().uuidString
     var name: String = "Timeline 1"
-    var fps: Int = 30
+    var fps: FrameRate = 30
     var width: Int = 1920
     var height: Int = 1080
     var settingsConfigured: Bool = false
@@ -77,7 +77,7 @@ extension Timeline {
         self.init(
             id: (try? c.decode(String.self, forKey: .id)) ?? UUID().uuidString,
             name: (try? c.decode(String.self, forKey: .name)) ?? "Timeline 1",
-            fps: try c.decode(Int.self, forKey: .fps),
+            fps: try c.decode(FrameRate.self, forKey: .fps),
             width: try c.decode(Int.self, forKey: .width),
             height: try c.decode(Int.self, forKey: .height),
             settingsConfigured: (try? c.decode(Bool.self, forKey: .settingsConfigured)) ?? false,
@@ -371,8 +371,8 @@ struct Clip: Codable, Sendable, Equatable, Identifiable {
     }
 
     /// Source-seconds → project-timeline-frame through this clip's placement, trim, and speed.
-    func timelineFrame(sourceSeconds t: Double, fps: Int) -> Int? {
-        let sourceFrame = t * Double(fps)
+    func timelineFrame(sourceSeconds t: Double, fps: FrameRate) -> Int? {
+        let sourceFrame = t * fps.framesPerSecond
         let offsetFromTrim = sourceFrame - Double(trimStartFrame)
         guard offsetFromTrim >= 0 else { return nil }
         let frame = Int((Double(startFrame) + offsetFromTrim / max(speed, 0.0001)).rounded())

@@ -184,10 +184,10 @@ extension EditorViewModel {
         let span = trimmedSource?.durationSeconds
             ?? (asset.duration > 0
                 ? asset.duration
-                : Double(clip.durationFrames) / Double(max(1, timeline.fps)))
+                : Double(clip.durationFrames) / timeline.fps.framesPerSecond)
         return PendingAudioPlacement(
             startFrame: clip.startFrame,
-            spanSeconds: max(span, 1 / Double(max(1, timeline.fps))),
+            spanSeconds: max(span, 1 / timeline.fps.framesPerSecond),
             actionName: actionName
         )
     }

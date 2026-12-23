@@ -13,25 +13,25 @@ extension EditorViewModel {
 
     struct SettingsMismatch: Identifiable {
         let id = UUID()
-        let clipFPS: Int
+        let clipFPS: FrameRate
         let clipWidth: Int
         let clipHeight: Int
     }
 
     enum ProjectSettingsAction {
         case proceed
-        case mismatch(clipFPS: Int, clipWidth: Int, clipHeight: Int)
+        case mismatch(clipFPS: FrameRate, clipWidth: Int, clipHeight: Int)
     }
 
-    func applyTimelineSettings(fps: Int, width: Int, height: Int) {
+    func applyTimelineSettings(fps: FrameRate, width: Int, height: Int) {
         let before = projectSettingsSnapshot()
         let prevFPS = timeline.fps
         let prevWidth = timeline.width
         let prevHeight = timeline.height
 
         // FPS is project-wide: rescale frame-based values in every timeline.
-        if fps != prevFPS && prevFPS > 0 && fps > 0 {
-            let scale = Double(fps) / Double(prevFPS)
+        if fps != prevFPS {
+            let scale = fps.framesPerSecond / prevFPS.framesPerSecond
             currentFrame = Int((Double(currentFrame) * scale).rounded())
             sourcePlayheadFrame = Int((Double(sourcePlayheadFrame) * scale).rounded())
             for i in timelines.indices {
@@ -132,7 +132,7 @@ extension EditorViewModel {
 
         if !timeline.settingsConfigured {
             // First clip ever — auto-detect settings silently
-            let fps = canAdoptFPS ? (firstVideo.sourceFPS.flatMap { Int($0.rounded()) } ?? timeline.fps) : timeline.fps
+            let fps = canAdoptFPS ? (firstVideo.sourceFPS.flatMap(FrameRate.init(framesPerSecond:)) ?? timeline.fps) : timeline.fps
             let width = firstVideo.sourceWidth ?? timeline.width
             let height = firstVideo.sourceHeight ?? timeline.height
             applyTimelineSettings(fps: fps, width: width, height: height)
@@ -144,7 +144,7 @@ extension EditorViewModel {
         }
 
         // Timeline is empty but settings were previously configured — check for mismatch
-        let clipFPS = firstVideo.sourceFPS.flatMap { Int($0.rounded()) }
+        let clipFPS = firstVideo.sourceFPS.flatMap(FrameRate.init(framesPerSecond:))
         let clipWidth = firstVideo.sourceWidth
         let clipHeight = firstVideo.sourceHeight
 

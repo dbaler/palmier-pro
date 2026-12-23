@@ -24,9 +24,9 @@ enum ExportTimelineAnalyticsSnapshot {
         var clipCount = 0, generatedCount = 0, upscaledCount = 0, importedCount = 0
         var duration = 0.0, generatedDuration = 0.0
 
-        mutating func record(_ provenance: Provenance, frames: Int, fps: Int) {
+        mutating func record(_ provenance: Provenance, frames: Int, fps: FrameRate) {
             clipCount += 1
-            let seconds = Double(max(0, frames)) / Double(max(1, fps))
+            let seconds = Double(max(0, frames)) / fps.framesPerSecond
             duration += seconds
             switch provenance {
             case .generated:
@@ -60,7 +60,7 @@ enum ExportTimelineAnalyticsSnapshot {
         var assets: [Analytics.Payload] = []
         var visual = Usage(), audio = Usage()
 
-        mutating func clip(_ clip: Clip, fps: Int, timelineIds: [String: String]) -> Analytics.Payload? {
+        mutating func clip(_ clip: Clip, fps: FrameRate, timelineIds: [String: String]) -> Analytics.Payload? {
             guard clip.captionGroupId == nil else { return nil }
             let nested = clip.sourceClipType == .sequence
             let asset = nested || clip.mediaType == .text ? nil : asset(for: clip.mediaRef, fallbackType: clip.sourceClipType)
@@ -156,7 +156,7 @@ enum ExportTimelineAnalyticsSnapshot {
             return [
                 "id": id,
                 "is_root": timeline.id == rootId,
-                "fps": timeline.fps,
+                "fps": timeline.fps.jsonValue,
                 "width": timeline.width,
                 "height": timeline.height,
                 "duration_frames": timeline.totalFrames,

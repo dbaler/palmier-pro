@@ -9,7 +9,7 @@ enum CaptionSpecBuilder {
 
     struct Input: Sendable {
         let targets: [Target]
-        let fps: Int
+        let fps: FrameRate
         let timelineEndFrame: Int
         let canvasWidth: Int
         let canvasHeight: Int
@@ -89,15 +89,15 @@ enum CaptionSpecBuilder {
     /// Specs for imported subtitle cues. Honors the file's timing: overlaps are resolved but gaps are never closed.
     @concurrent
     static func build(
-        cues: [SubtitleCue], fps: Int, canvasWidth: Int, canvasHeight: Int,
+        cues: [SubtitleCue], fps: FrameRate, canvasWidth: Int, canvasHeight: Int,
         style: TextStyle, center: CGPoint
     ) async throws -> [EditorViewModel.TextClipSpec] {
         let groupId = UUID().uuidString
         var specs: [EditorViewModel.TextClipSpec] = []
         for cue in cues {
             try Task.checkCancellation()
-            let startFrame = Int((cue.startSeconds * Double(fps)).rounded())
-            let endFrame = Int((cue.endSeconds * Double(fps)).rounded())
+            let startFrame = Int((cue.startSeconds * fps.framesPerSecond).rounded())
+            let endFrame = Int((cue.endSeconds * fps.framesPerSecond).rounded())
             specs.append(EditorViewModel.TextClipSpec(
                 trackIndex: 0,
                 startFrame: startFrame,
@@ -124,7 +124,7 @@ enum CaptionSpecBuilder {
     private static func adjustedCaptionTiming(
         in specs: [EditorViewModel.TextClipSpec],
         settings: CaptionGapSettings,
-        fps: Int,
+        fps: FrameRate,
         timelineEndFrame: Int
     ) -> [EditorViewModel.TextClipSpec] {
         let orderedIndices = specs.indices.sorted {

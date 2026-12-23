@@ -156,13 +156,13 @@ struct AgentTimelineRangeMention: Hashable, Codable {
     let startFrame: Int
     let endFrame: Int
     let durationFrames: Int
-    let fps: Int
+    let fps: FrameRate
     let startTimecode: String
     let endTimecode: String
     let durationTimecode: String
     let rangeSemantics: String
 
-    init(range: TimelineRangeSelection, fps: Int) {
+    init(range: TimelineRangeSelection, fps: FrameRate) {
         let normalized = range.normalized
         let duration = max(0, normalized.endFrame - normalized.startFrame)
         self.startFrame = normalized.startFrame
@@ -180,7 +180,7 @@ struct AgentTimelineRangeMention: Hashable, Codable {
             "startFrame": startFrame,
             "endFrame": endFrame,
             "durationFrames": durationFrames,
-            "fps": fps,
+            "fps": fps.jsonValue,
             "startTimecode": startTimecode,
             "endTimecode": endTimecode,
             "durationTimecode": durationTimecode,

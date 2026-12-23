@@ -12,7 +12,7 @@ import Testing
 @MainActor
 @Suite("Segment trim source-length invariant")
 struct SegmentTrimInvariantTests {
-    private func editor(fps: Int = 30) -> EditorViewModel {
+    private func editor(fps: FrameRate = 30) -> EditorViewModel {
         let e = EditorViewModel()
         e.timeline = Fixtures.timeline(fps: fps, tracks: [Fixtures.videoTrack()])
         return e

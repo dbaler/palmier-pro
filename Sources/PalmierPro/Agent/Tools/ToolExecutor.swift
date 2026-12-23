@@ -425,7 +425,7 @@ final class ToolExecutor {
             url: URL(fileURLWithPath: "/dev/null"),
             type: .sequence,
             name: child.name,
-            duration: Double(child.totalFrames) / Double(editor.timeline.fps)
+            duration: Double(child.totalFrames) / editor.timeline.fps.framesPerSecond
         )
         stand.sourceWidth = child.width
         stand.sourceHeight = child.height

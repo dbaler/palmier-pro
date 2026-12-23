@@ -6,15 +6,11 @@ struct TrimmedSource: Sendable {
     let trimStartFrame: Int
     let trimEndFrame: Int
     let sourceFramesConsumed: Int
-    let fps: Int
+    let fps: FrameRate
 
     var hasTrim: Bool { trimStartFrame > 0 || trimEndFrame > 0 }
-    var durationSeconds: Double { Double(sourceFramesConsumed) / Double(max(1, fps)) }
+    var durationSeconds: Double { Double(sourceFramesConsumed) / fps.framesPerSecond }
     var timeRange: CMTimeRange {
-        let timescale = CMTimeScale(max(1, fps))
-        return CMTimeRange(
-            start: CMTime(value: CMTimeValue(trimStartFrame), timescale: timescale),
-            duration: CMTime(value: CMTimeValue(sourceFramesConsumed), timescale: timescale)
-        )
+        CMTimeRange(start: fps.time(forFrame: trimStartFrame), duration: fps.time(forFrame: sourceFramesConsumed))
     }
 }

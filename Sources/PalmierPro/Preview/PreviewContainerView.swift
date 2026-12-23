@@ -952,7 +952,7 @@ private enum ZoomPreset: CaseIterable {
 private struct PreviewTimecodeText: View {
     @Environment(EditorViewModel.self) var editor
     let isTimeline: Bool
-    let fps: Int
+    let fps: FrameRate
     let durationTimecode: String
 
     var body: some View {

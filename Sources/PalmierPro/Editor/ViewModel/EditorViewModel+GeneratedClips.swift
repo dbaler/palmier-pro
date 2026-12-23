@@ -56,7 +56,7 @@ extension EditorViewModel {
         }
     }
 
-    func patchGeneratingClips(placeholderId: String, _ patch: (inout Clip, Int) -> Void) {
+    func patchGeneratingClips(placeholderId: String, _ patch: (inout Clip, FrameRate) -> Void) {
         var touched: Set<String> = []
         undo.withoutRegistration {
             for i in timelines.indices {

@@ -86,7 +86,7 @@ enum ClipRenderer {
         displayName: String? = nil,
         linkOffset: Int? = nil,
         multicamAngleLabel: String? = nil,
-        fps: Int,
+        fps: FrameRate,
         showsKeyframeAutomation: Bool = true,
         isMissing: Bool = false,
         isGenerating: Bool = false
@@ -265,7 +265,7 @@ enum ClipRenderer {
     private static let downbeatTickHeight: CGFloat = 14
     private static let beatTickMinSpacing: CGFloat = 4
 
-    private static func drawBeatTicks(analysis: BeatAnalysis, clip: Clip, in rect: NSRect, fps: Int, context: CGContext) {
+    private static func drawBeatTicks(analysis: BeatAnalysis, clip: Clip, in rect: NSRect, fps: FrameRate, context: CGContext) {
         guard clip.durationFrames > 0, !analysis.beats.isEmpty || !analysis.downbeats.isEmpty else { return }
         let pxPerFrame = rect.width / CGFloat(clip.durationFrames)
         guard pxPerFrame > 0 else { return }
@@ -724,7 +724,7 @@ enum ClipRenderer {
         in drawRect: NSRect,
         clipRect: NSRect,
         cornerRadius: CGFloat,
-        fps: Int,
+        fps: FrameRate,
         context: CGContext
     ) {
         guard drawRect.width > 4, drawRect.height > 4 else { return }
@@ -735,7 +735,7 @@ enum ClipRenderer {
         let thumbDisplayWidth = max(1, drawRect.height * aspectRatio)
 
         // Visible time range based on trim
-        let fpsD = Double(max(1, fps))
+        let fpsD = fps.framesPerSecond
         let visibleStartSec = Double(clip.trimStartFrame) / fpsD
         let visibleDurationSec = Double(clip.sourceFramesConsumed) / fpsD
         guard visibleDurationSec > 0 else { return }
@@ -856,7 +856,7 @@ enum ClipRenderer {
         ]).draw(with: drawRect, options: [.usesLineFragmentOrigin], context: nil)
     }
 
-    private static func drawLabelBar(clip: Clip, type: ClipType, in labelRect: NSRect, clipRect: NSRect, context: CGContext, displayName: String? = nil, badge: String? = nil, fps: Int) {
+    private static func drawLabelBar(clip: Clip, type: ClipType, in labelRect: NSRect, clipRect: NSRect, context: CGContext, displayName: String? = nil, badge: String? = nil, fps: FrameRate) {
         var labelRect = labelRect
         if let badge {
             let fill = AppTheme.TrackColor.multicam
@@ -898,9 +898,9 @@ enum ClipRenderer {
         context.restoreGState()
     }
 
-    private static func formatClipDuration(frame: Int, fps: Int) -> String {
+    private static func formatClipDuration(frame: Int, fps: FrameRate) -> String {
         let full = formatTimecode(frame: frame, fps: fps)
-        guard fps > 0, abs(frame) >= fps * 3600 else {
+        guard abs(frame) >= fps.nominal * 3600 else {
             return full.hasPrefix("-") ? "-" + String(full.dropFirst(4)) : String(full.dropFirst(3))
         }
         return full

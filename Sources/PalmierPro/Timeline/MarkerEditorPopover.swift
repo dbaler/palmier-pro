@@ -2,14 +2,14 @@ import SwiftUI
 struct MarkerEditorPopover: View {
     @Environment(EditorViewModel.self) private var editor
     let marker: TimelineMarker
-    let fps: Int
+    let fps: FrameRate
     let onPreview: (TimelineMarker) -> Void
     let onDismiss: () -> Void
     @State private var draft: TimelineMarker
     @FocusState private var commentsFocused: Bool
     init(
         marker: TimelineMarker,
-        fps: Int,
+        fps: FrameRate,
         onPreview: @escaping (TimelineMarker) -> Void,
         onDismiss: @escaping () -> Void
     ) {

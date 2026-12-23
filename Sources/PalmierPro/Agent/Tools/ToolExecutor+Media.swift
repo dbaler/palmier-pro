@@ -93,7 +93,7 @@ extension ToolExecutor {
             }
         }
 
-        var mapping: (clip: Clip, fps: Int)?
+        var mapping: (clip: Clip, fps: FrameRate)?
         if let clipId = args.string("clipId") {
             guard let loc = editor.findClip(id: clipId) else {
                 throw ToolError("Clip not found: \(clipId)")
@@ -183,7 +183,7 @@ extension ToolExecutor {
         )
     }
 
-    private func readVideo(editor: EditorViewModel, asset: MediaAsset, args: [String: Any], mapping: (clip: Clip, fps: Int)? = nil, preferredLocale: Locale? = nil) async throws -> ToolResult {
+    private func readVideo(editor: EditorViewModel, asset: MediaAsset, args: [String: Any], mapping: (clip: Clip, fps: FrameRate)? = nil, preferredLocale: Locale? = nil) async throws -> ToolResult {
         guard asset.duration > 0 else { throw ToolError("Video has zero duration: \(asset.name)") }
 
         let range = try Self.sourceRange(args, duration: asset.duration)
@@ -324,7 +324,7 @@ extension ToolExecutor {
         return ImageEncoder.encodeJPEG(InspectFrameOverlay.apply(composited), quality: quality)
     }
 
-    private func readAudio(editor: EditorViewModel, asset: MediaAsset, args: [String: Any], mapping: (clip: Clip, fps: Int)? = nil, preferredLocale: Locale? = nil) async throws -> ToolResult {
+    private func readAudio(editor: EditorViewModel, asset: MediaAsset, args: [String: Any], mapping: (clip: Clip, fps: FrameRate)? = nil, preferredLocale: Locale? = nil) async throws -> ToolResult {
         let range = try Self.sourceRange(args, duration: asset.duration)
         let transcript: TranscriptionResult
         do {

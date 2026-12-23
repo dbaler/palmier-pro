@@ -142,7 +142,7 @@ private struct MarkerBrowserRow: View {
     private enum TimingField { case time, duration }
     @Environment(EditorViewModel.self) private var editor
     let marker: TimelineMarker
-    let fps: Int
+    let fps: FrameRate
     let thumbnailSize: CGSize
     let timelineId: String
     @State private var comment: String
@@ -151,7 +151,7 @@ private struct MarkerBrowserRow: View {
     @State private var isRemoving = false
     @FocusState private var commentFocused: Bool
 
-    init(marker: TimelineMarker, fps: Int, thumbnailSize: CGSize, timelineId: String) {
+    init(marker: TimelineMarker, fps: FrameRate, thumbnailSize: CGSize, timelineId: String) {
         self.marker = marker
         self.fps = fps
         self.thumbnailSize = thumbnailSize
@@ -267,7 +267,7 @@ private struct MarkerBrowserRow: View {
         let isDuration = field == .duration
         let keyPath: WritableKeyPath<TimelineMarker, Int> =
             isDuration ? \.durationFrames : \.startFrame
-        let secondsPerFrame = fps > 0 ? 1 / Double(fps) : 1
+        let secondsPerFrame = fps.secondsPerFrame
         let label = isDuration ? L10n.string("Duration") : L10n.string("Time")
         return ScrubbableNumberField(
             value: Double(marker[keyPath: keyPath]),

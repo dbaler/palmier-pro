@@ -1,7 +1,7 @@
 import Foundation
 
 fileprivate struct SetProjectSettingsInput: DecodableToolArgs {
-    let fps: Int?
+    let fps: Double?
     let width: Int?
     let height: Int?
     let aspectRatio: String?
@@ -16,7 +16,7 @@ extension ToolExecutor {
         let aspectRatio: CanvasAspectRatio?
         let quality: QualityPreset?
 
-        func resolve(for timeline: Timeline) throws -> (fps: Int, width: Int, height: Int) {
+        func resolve(for timeline: Timeline) throws -> (fps: FrameRate, width: Int, height: Int) {
             var size = (input.width ?? timeline.width, input.height ?? timeline.height)
             if let aspectRatio {
                 do {
@@ -32,7 +32,7 @@ extension ToolExecutor {
                   !changesResolution || (size.0 <= 8_192 && size.1 <= 8_192) else {
                 throw ToolError("Resolution must be positive and no larger than 8192 pixels on either edge")
             }
-            return (input.fps ?? timeline.fps, size.0, size.1)
+            return (input.fps.flatMap(FrameRate.init(framesPerSecond:)) ?? timeline.fps, size.0, size.1)
         }
     }
 
@@ -50,8 +50,8 @@ extension ToolExecutor {
         if input.width != nil, input.aspectRatio != nil || input.quality != nil {
             throw ToolError("Explicit dimensions can't be combined with aspectRatio or quality")
         }
-        if let fps = input.fps, !(1...120).contains(fps) {
-            throw ToolError("fps must be between 1 and 120 (got \(fps))")
+        if let fps = input.fps, !(1...120).contains(fps) || FrameRate(framesPerSecond: fps) == nil {
+            throw ToolError("fps must be a whole rate from 1 to 120 or an NTSC rate (23.976, 29.97, 59.94) (got \(fps))")
         }
         let aspectRatio: CanvasAspectRatio? = try input.aspectRatio.map {
             do { return try CanvasAspectRatio($0) }
@@ -79,7 +79,7 @@ extension ToolExecutor {
 
     func setProjectSettings(
         _ editor: EditorViewModel,
-        _ resolved: (fps: Int, width: Int, height: Int)
+        _ resolved: (fps: FrameRate, width: Int, height: Int)
     ) -> ToolResult {
         let newFPS = resolved.fps
         let newWidth = resolved.width
@@ -96,7 +96,7 @@ extension ToolExecutor {
         if newWidth != prevWidth || newHeight != prevHeight { changed.append("resolution") }
 
         var payload: [String: Any] = [
-            "fps": newFPS,
+            "fps": newFPS.jsonValue,
             "resolution": "\(newWidth)x\(newHeight)",
             "aspectRatio": CanvasAspectRatio.displayLabel(width: newWidth, height: newHeight),
             "changed": changed,
@@ -126,7 +126,7 @@ extension ToolExecutor {
             notes.append("Matched timeline resolution to clip: \(width)×\(height).")
         }
 
-        if let clipFPS = assets.first(where: { $0.type == .video })?.sourceFPS.flatMap({ Int($0.rounded()) }),
+        if let clipFPS = assets.first(where: { $0.type == .video })?.sourceFPS.flatMap(FrameRate.init(framesPerSecond:)),
            clipFPS != editor.timeline.fps {
             notes.append("Clip is \(clipFPS)fps but project is \(editor.timeline.fps)fps; clips placed at \(editor.timeline.fps)fps and frame counts are interpreted at \(editor.timeline.fps)fps. To conform, call set_project_settings then re-read get_timeline.")
         }

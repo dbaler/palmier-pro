@@ -236,7 +236,7 @@ extension EditorViewModel {
     private static func exportClipRange(
         sourceURL: URL,
         destURL: URL,
-        fps: Int,
+        fps: FrameRate,
         trimStartFrame: Int,
         sourceFramesConsumed: Int,
         durationFrames: Int,
@@ -262,12 +262,11 @@ extension EditorViewModel {
             throw ExportError(reason: "could not create composition track")
         }
 
-        let timescale = CMTimeScale(max(1, fps))
         let sourceFrames = max(1, sourceFramesConsumed)
         let timelineFrames = max(1, durationFrames)
-        let trimStart = CMTime(value: CMTimeValue(trimStartFrame), timescale: timescale)
-        let sourceDuration = CMTime(value: CMTimeValue(sourceFrames), timescale: timescale)
-        let timelineDuration = CMTime(value: CMTimeValue(timelineFrames), timescale: timescale)
+        let trimStart = fps.time(forFrame: trimStartFrame)
+        let sourceDuration = fps.time(forFrame: sourceFrames)
+        let timelineDuration = fps.time(forFrame: timelineFrames)
         let sourceRange = CMTimeRange(start: trimStart, duration: sourceDuration)
 
         try primaryComp.insertTimeRange(sourceRange, of: primarySource, at: .zero)

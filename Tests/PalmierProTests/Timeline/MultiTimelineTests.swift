@@ -291,7 +291,7 @@ struct MultiTimelineTests {
 
         e.finalizeGeneratingClip(placeholderId: "gen-1", asset: asset)
 
-        let expected = 2 * e.timeline.fps
+        let expected = 2 * e.timeline.fps.nominal
         for id in [e.activeTimelineId, copyId].compactMap({ $0 }) {
             let clip = e.timeline(for: id)?.tracks.flatMap(\.clips).first { $0.mediaRef == "gen-1" }
             #expect(clip?.durationFrames == expected)

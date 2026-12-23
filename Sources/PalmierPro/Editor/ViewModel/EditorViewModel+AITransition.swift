@@ -4,7 +4,7 @@ extension EditorViewModel {
     static let maxTransitionSeconds: Double = 15
 
     func transitionGapSeconds(lengthFrames: Int) -> Double {
-        Double(lengthFrames) / Double(max(1, timeline.fps))
+        Double(lengthFrames) / timeline.fps.framesPerSecond
     }
 
     func aiTransitionAvailability(for gap: GapSelection) -> (model: VideoModelConfig?, refusal: String?) {

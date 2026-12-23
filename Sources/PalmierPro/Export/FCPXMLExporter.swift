@@ -124,7 +124,11 @@ enum FCPXMLExporter {
         private let version: FCPXMLVersion
         private let target: FCPXMLTarget
         private let startTimecodes: [String: SourceTimecode]
-        private let fps: Int
+        private let fps: FrameRate
+        /// One frame's duration in seconds, as an exact fraction.
+        private var frameSeconds: (num: Int, den: Int) {
+            (Int(fps.frameDuration.value), Int(fps.frameDuration.timescale))
+        }
         private let seqWidth: Int
         private let seqHeight: Int
         private let sequenceFormatId = "r1"
@@ -167,7 +171,7 @@ enum FCPXMLExporter {
             self.version = version
             self.target = target
             self.startTimecodes = startTimecodes
-            self.fps = max(1, timeline.fps)
+            self.fps = timeline.fps
             self.seqWidth = timeline.width
             self.seqHeight = timeline.height
         }
@@ -236,8 +240,8 @@ enum FCPXMLExporter {
             var children: [FCPXMLNode] = [
                 FCPXMLNode(name: "format", attributes: [
                     ("id", sequenceFormatId),
-                    ("name", sequenceFormatName(width: seqWidth, height: seqHeight, fps: Double(fps))),
-                    ("frameDuration", frameDuration(forFPS: Double(fps))),
+                    ("name", sequenceFormatName(width: seqWidth, height: seqHeight, fps: fps.framesPerSecond)),
+                    ("frameDuration", frameDuration(forFPS: fps.framesPerSecond)),
                     ("width", "\(seqWidth)"),
                     ("height", "\(seqHeight)"),
                     ("colorSpace", "1-1-1 (Rec. 709)"),
@@ -270,8 +274,8 @@ enum FCPXMLExporter {
             guard formatId != sequenceFormatId else { return nil }
             return FCPXMLNode(name: "format", attributes: [
                 ("id", formatId),
-                ("name", sequenceFormatName(width: nest.timeline.width, height: nest.timeline.height, fps: Double(fps))),
-                ("frameDuration", frameDuration(forFPS: Double(fps))),
+                ("name", sequenceFormatName(width: nest.timeline.width, height: nest.timeline.height, fps: fps.framesPerSecond)),
+                ("frameDuration", frameDuration(forFPS: fps.framesPerSecond)),
                 ("width", "\(nest.timeline.width)"),
                 ("height", "\(nest.timeline.height)"),
                 ("colorSpace", "1-1-1 (Rec. 709)"),
@@ -586,7 +590,7 @@ enum FCPXMLExporter {
             guard abs(clip.speed - 1.0) > 0.001 else { return time(frames: f - clip.startFrame) }
             let (p, q) = rationalSpeed(clip.speed)
             let num = clip.trimStartFrame * q + (f - clip.startFrame) * p
-            return rationalTime(num: num, den: fps * p)
+            return rationalTime(num: num * frameSeconds.num, den: frameSeconds.den * p)
         }
 
         /// Uses Resolve trim units when source dimensions are known.
@@ -625,7 +629,7 @@ enum FCPXMLExporter {
         private func clipStart(for clip: Clip, origin: (num: Int, den: Int) = (0, 1)) -> String {
             guard abs(clip.speed - 1.0) > 0.001 else { return time(frames: clip.trimStartFrame, from: origin) }
             let (p, q) = rationalSpeed(clip.speed)
-            return rationalTime(num: clip.trimStartFrame * q, den: fps * p)
+            return rationalTime(num: clip.trimStartFrame * q * frameSeconds.num, den: frameSeconds.den * p)
         }
 
         /// Maps the full asset so retimed clips do not end on black frames.
@@ -637,7 +641,7 @@ enum FCPXMLExporter {
                     ("time", "0s"), ("value", rationalTime(num: origin.num, den: origin.den)), ("interp", "linear"),
                 ]),
                 FCPXMLNode(name: "timept", attributes: [
-                    ("time", rationalTime(num: mediaFrames * q, den: fps * p)),
+                    ("time", rationalTime(num: mediaFrames * q * frameSeconds.num, den: frameSeconds.den * p)),
                     ("value", time(frames: mediaFrames, from: origin)),
                     ("interp", "linear"),
                 ]),
@@ -731,7 +735,7 @@ enum FCPXMLExporter {
             guard let formatId = resource.formatId else { return nil }
             let width = resource.entry.sourceWidth ?? seqWidth
             let height = resource.entry.sourceHeight ?? seqHeight
-            let rawFPS = resource.entry.sourceFPS ?? Double(fps)
+            let rawFPS = resource.entry.sourceFPS ?? fps.framesPerSecond
             return FCPXMLNode(name: "format", attributes: [
                 ("id", formatId),
                 ("name", videoFormatName(width: width, height: height, fps: rawFPS)),
@@ -831,17 +835,16 @@ enum FCPXMLExporter {
         }
 
         private func time(frames: Int) -> String {
-            guard frames != 0 else { return "0s" }
-            let divisor = gcd(abs(frames), fps)
-            let numerator = frames / divisor
-            let denominator = fps / divisor
-            return denominator == 1 ? "\(numerator)s" : "\(numerator)/\(denominator)s"
+            rationalTime(num: frames * frameSeconds.num, den: frameSeconds.den)
         }
 
         /// Adds frame time to an exact source origin without NTSC drift.
         private func time(frames: Int, from origin: (num: Int, den: Int)) -> String {
             guard origin.num != 0 else { return time(frames: frames) }
-            return rationalTime(num: frames * origin.den + origin.num * fps, den: fps * origin.den)
+            return rationalTime(
+                num: frames * frameSeconds.num * origin.den + origin.num * frameSeconds.den,
+                den: frameSeconds.den * origin.den
+            )
         }
 
         private func videoFormatName(width: Int, height: Int, fps rawFPS: Double) -> String {

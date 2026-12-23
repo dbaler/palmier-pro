@@ -24,9 +24,9 @@ struct SourceTimecode: Equatable {
     var origin: Origin = .timecodeTrack
 
     /// Start timecode expressed in `fps`-frame units (for a progressive source, `quanta` == `fps`).
-    func frames(atFPS fps: Int) -> Int {
+    func frames(atFPS fps: FrameRate) -> Int {
         guard quanta > 0 else { return 0 }
-        return Int((Double(frame) / Double(quanta) * Double(fps)).rounded())
+        return Int((Double(frame) / Double(quanta) * fps.framesPerSecond).rounded())
     }
 
     var seconds: Double {

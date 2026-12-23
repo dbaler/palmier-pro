@@ -49,7 +49,7 @@ struct CompositorRenderTests {
         gen.requestedTimeToleranceBefore = .zero
         gen.requestedTimeToleranceAfter = .zero
         let cg = try await gen.image(
-            at: CMTime(value: CMTimeValue(frame), timescale: CMTimeScale(timeline.fps))
+            at: timeline.fps.time(forFrame: frame)
         ).image
         return Frame(bytes: ColorProbeHelpers.srgbBytes(cg, size: renderSize), w: Int(renderSize.width))
     }

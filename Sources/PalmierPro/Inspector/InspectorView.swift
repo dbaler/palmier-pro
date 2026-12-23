@@ -193,7 +193,7 @@ struct InspectorView: View {
     }
 
     private var projectDuration: String {
-        formatDuration(Double(editor.timeline.totalFrames) / Double(editor.timeline.fps))
+        formatDuration(Double(editor.timeline.totalFrames) / editor.timeline.fps.framesPerSecond)
     }
 
     private func plainMetadataRow(
@@ -271,7 +271,7 @@ struct InspectorView: View {
 
     @ViewBuilder
     private var fpsMenuItems: some View {
-        ForEach([24, 25, 30, 50, 60], id: \.self) { fps in
+        ForEach(FrameRate.menuRates, id: \.self) { fps in
             Button {
                 editor.applyTimelineSettings(fps: fps, width: editor.timeline.width, height: editor.timeline.height)
             } label: {

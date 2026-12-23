@@ -114,7 +114,7 @@ enum XMLExporter {
         private let timeline: Timeline
         private let resolver: MediaResolver
         private let resolveTimeline: (String) -> Timeline?
-        private let fps: Int
+        private let fps: FrameRate
         private let seqWidth: Int
         private let seqHeight: Int
         private var curSeqWidth: Int
@@ -183,7 +183,7 @@ enum XMLExporter {
             return el("sequence", attrs: [("id", id)], [
                 leaf("name", timeline.name),
                 leaf("duration", timeline.totalFrames),
-                rate(fps),
+                rate(fps.nominal, ntsc: fps.isNTSC),
                 timecodeNode(),
                 el("media", [
                     el("video", [videoFormatNode(width: timeline.width, height: timeline.height)] + videoTrackNodes),
@@ -194,7 +194,7 @@ enum XMLExporter {
 
         private func timecodeNode() -> XMLNode {
             el("timecode", [
-                rate(fps),
+                rate(fps.nominal, ntsc: fps.isNTSC),
                 leaf("string", "00:00:00:00"),
                 leaf("frame", 0),
                 leaf("source", "source"),
@@ -209,7 +209,7 @@ enum XMLExporter {
                 bool("anamorphic", false),
                 leaf("pixelaspectratio", "square"),
                 leaf("fielddominance", "none"),
-                rate(fps),
+                rate(fps.nominal, ntsc: fps.isNTSC),
             ])])
         }
 
@@ -245,9 +245,9 @@ enum XMLExporter {
             // Clipitem rate/in/out/duration are in FILE-rate units; start/end stay sequence frames.
             // Resolve conforms in/out against the file's own rate — timeline-rate values land the
             // in-point off by the rate ratio on rate-mismatched sources.
-            let (timebase, ntsc) = rateTags(forFPS: resolver.entry(for: clip.mediaRef)?.sourceFPS ?? Double(fps))
+            let (timebase, ntsc) = rateTags(forFPS: resolver.entry(for: clip.mediaRef)?.sourceFPS ?? fps.framesPerSecond)
             let fileFPS = ntsc ? Double(timebase) * 1000.0 / 1001.0 : Double(timebase)
-            let scale = fileFPS / Double(fps)
+            let scale = fileFPS / fps.framesPerSecond
             let matchesTimeline = abs(scale - 1) < 0.0001
             func fileFrames(_ timelineFrames: Int) -> Int {
                 matchesTimeline ? timelineFrames : Int((Double(timelineFrames) * scale).rounded())
@@ -262,7 +262,7 @@ enum XMLExporter {
                 leaf("name", resolver.displayName(for: clip.mediaRef)),
                 bool("enabled", true),
                 leaf("duration", fileFrames(sourceDuration)),
-                matchesTimeline ? rate(fps) : rate(timebase, ntsc: ntsc),
+                matchesTimeline ? rate(fps.nominal, ntsc: fps.isNTSC) : rate(timebase, ntsc: ntsc),
                 leaf("start", clip.startFrame),
                 leaf("end", clip.endFrame),
                 leaf("in", inPoint),
@@ -295,7 +295,7 @@ enum XMLExporter {
                 leaf("name", child.name),
                 bool("enabled", true),
                 leaf("duration", child.totalFrames),
-                rate(fps),
+                rate(fps.nominal, ntsc: fps.isNTSC),
                 leaf("start", clip.startFrame),
                 leaf("end", clip.startFrame + (outPoint - inPoint)),
                 leaf("in", inPoint),
@@ -331,7 +331,7 @@ enum XMLExporter {
                 ?? "media/\(mediaRef)"
             // Stills decode as one frame.
             let isImage = entry?.type == .image
-            let (timebase, ntsc) = rateTags(forFPS: entry?.sourceFPS ?? Double(fps))
+            let (timebase, ntsc) = rateTags(forFPS: entry?.sourceFPS ?? fps.framesPerSecond)
             // Duration in the file's own rate units, consistent with the rate element it sits beside.
             let fileFPS = ntsc ? Double(timebase) * 1000.0 / 1001.0 : Double(timebase)
             let durationFrames = isImage ? 1 : (entry.map { max(0, Int(($0.duration * fileFPS).rounded())) } ?? 0)
@@ -404,13 +404,13 @@ enum XMLExporter {
 
             var children: [XMLNode] = [leaf("start", start), leaf("end", end), leaf("alignment", alignment)]
             if isAudio {
-                children.append(rate(fps))
+                children.append(rate(fps.nominal, ntsc: fps.isNTSC))
                 children.append(effect(name: "Cross Fade ( 0dB)", id: "KGAudioTransCrossFade0dB", type: "transition", mediatype: "audio"))
             } else {
                 // Premiere stores fade cut points in 254016000000 ticks per second.
-                let cutPointTicks = Int64(cutFrames) * (Int64(254_016_000_000) / Int64(fps))
+                let cutPointTicks = Int64((Double(cutFrames) * fps.secondsPerFrame * 254_016_000_000).rounded())
                 children.append(leaf("cutPointTicks", String(cutPointTicks)))
-                children.append(rate(fps))
+                children.append(rate(fps.nominal, ntsc: fps.isNTSC))
                 children.append(effect(name: "Cross Dissolve", id: "Cross Dissolve", type: "transition", mediatype: "video", category: "Dissolve", body: [
                     leaf("wipecode", 0),
                     leaf("wipeaccuracy", 100),

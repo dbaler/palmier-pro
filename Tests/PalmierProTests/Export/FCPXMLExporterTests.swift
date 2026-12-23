@@ -221,6 +221,19 @@ struct FCPXMLExporterTests {
         #expect(xml.contains("<adjust-conform type=\"fit\"/>"))
     }
 
+    @Test func ntscTimelineUsesExact1001FrameTimes() async throws {
+        let (resolver, tmpDir) = try makeResolver(entries: [videoEntry(id: "media-v", in: NSTemporaryDirectory())])
+        let clip = Fixtures.clip(id: "c", mediaRef: "media-v", start: 30, duration: 60, trimStart: 15)
+        let timeline = Fixtures.timeline(fps: FrameRate(nominal: 30, isNTSC: true), tracks: [Fixtures.videoTrack(clips: [clip])])
+
+        let xml = try await export(timeline, resolver: resolver, tmpDir: tmpDir)
+
+        #expect(xml.contains("frameDuration=\"1001/30000s\""))
+        #expect(xml.contains("offset=\"1001/1000s\""))
+        #expect(xml.contains("duration=\"1001/500s\""))
+        #expect(xml.contains("start=\"1001/2000s\""))
+    }
+
     @Test func audiolessVideoEmitsFlatAssetClipWithoutCompound() async throws {
         let (resolver, tmpDir) = try makeResolver(entries: [videoEntry(id: "media-v", in: NSTemporaryDirectory())])
         let clip = Fixtures.clip(id: "c", mediaRef: "media-v", start: 0, duration: 30, trimStart: 20)

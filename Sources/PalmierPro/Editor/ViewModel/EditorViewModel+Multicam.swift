@@ -353,7 +353,7 @@ extension EditorViewModel {
 
     private func makeMemberClip(
         _ member: MulticamSource.Member, groupRange: Range<Int>, mediaType: ClipType,
-        groupId: String, groupOrigin: Int, fps: Int, sourceDuration: Double?
+        groupId: String, groupOrigin: Int, fps: FrameRate, sourceDuration: Double?
     ) -> Clip? {
         let start = groupOrigin + groupRange.lowerBound
         let clampedRange = max(0, start)..<(groupOrigin + groupRange.upperBound)
@@ -368,7 +368,7 @@ extension EditorViewModel {
         clip.multicamGroupId = groupId
         clip.trimStartFrame = member.trimFrame(atGroupFrame: groupRange.lowerBound, fps: fps) + headCut
         if let sourceDuration {
-            let sourceLen = Int((sourceDuration * Double(fps)).rounded())
+            let sourceLen = Int((sourceDuration * fps.framesPerSecond).rounded())
             clip.trimEndFrame = max(0, sourceLen - clip.trimStartFrame - clip.sourceFramesConsumed)
         }
         if mediaType == .video, let asset = mediaAssets.first(where: { $0.id == member.mediaRef }) {

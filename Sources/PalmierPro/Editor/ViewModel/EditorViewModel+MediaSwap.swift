@@ -82,7 +82,7 @@ extension EditorViewModel {
 
         var trimEndFrames: [String: Int] = [:]
         if replacement.type != .image {
-            let rawAvailable = (replacement.resolvedDuration * Double(timeline.fps)).rounded(.down)
+            let rawAvailable = (replacement.resolvedDuration * timeline.fps.framesPerSecond).rounded(.down)
             guard let available = Int(exactly: rawAvailable), available > 0 else {
                 throw ClipMediaSwapError(message: "Replacement media has no valid duration.")
             }

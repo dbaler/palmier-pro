@@ -61,7 +61,7 @@ struct TranscriptSession {
     let context: TranscriptionToolContext
     let scope: TranscriptionScope
     let timelineId: String
-    let timelineFPS: Int
+    let timelineFPS: FrameRate
     let targetSnapshot: [TranscriptTargetSnapshot]
 
     @MainActor
@@ -124,7 +124,7 @@ struct TimelineTranscript {
     }
 
     func responsePayload(
-        fps: Int, clipId: String?, startFrame: Int?, endFrame: Int?, maxWords: Int, segments: Bool = false
+        fps: FrameRate, clipId: String?, startFrame: Int?, endFrame: Int?, maxWords: Int, segments: Bool = false
     ) -> [String: Any] {
         var clipsOut: [[String: Any]] = []
         var totalWords = 0
@@ -165,7 +165,7 @@ struct TimelineTranscript {
         }
 
         var out: [String: Any] = [
-            "fps": fps,
+            "fps": fps.jsonValue,
             "timing": "projectFrames",
             "transcriptionSource": context.provider.rawValue,
             "clips": clipsOut,
@@ -191,7 +191,7 @@ struct TimelineTranscript {
     }
 
     /// Sentence-ish rows for comprehension reads; firstWordIndex is the handle back into word mode.
-    private static func segmentRows(_ words: [TimelineWord], fps: Int) -> [[Any]] {
+    private static func segmentRows(_ words: [TimelineWord], fps: FrameRate) -> [[Any]] {
         var rows: [[Any]] = []
         var run: [TimelineWord] = []
         func flush() {
@@ -201,7 +201,7 @@ struct TimelineTranscript {
         }
         for word in words {
             if let last = run.last,
-               last.speaker != word.speaker || word.startFrame - last.endFrame > fps || run.count >= 48 {
+               last.speaker != word.speaker || word.startFrame - last.endFrame > fps.nominal || run.count >= 48 {
                 flush()
             }
             run.append(word)
@@ -471,7 +471,7 @@ extension ToolExecutor {
 
     private func transcriptsByURL(
         for fragments: [TranscriptFragment],
-        fps: Int,
+        fps: FrameRate,
         projectId: String?,
         context: TranscriptionToolContext,
         isVideoByURL: [URL: Bool]
@@ -519,8 +519,8 @@ extension ToolExecutor {
         return (results, skipped)
     }
 
-    private func sourceRangesByURL(_ fragments: [TranscriptFragment], fps: Int) -> [URL: ClosedRange<Double>] {
-        let rate = Double(fps)
+    private func sourceRangesByURL(_ fragments: [TranscriptFragment], fps: FrameRate) -> [URL: ClosedRange<Double>] {
+        let rate = fps.framesPerSecond
         guard rate > 0 else { return [:] }
         var ranges: [URL: ClosedRange<Double>] = [:]
         for url in Set(fragments.map(\.url)) {
@@ -531,9 +531,9 @@ extension ToolExecutor {
         return ranges
     }
 
-    private func timelineRows(from transcript: TranscriptionResult, clip: Clip, fps: Int) -> [(start: Int, end: Int, text: String, speaker: String?)] {
+    private func timelineRows(from transcript: TranscriptionResult, clip: Clip, fps: FrameRate) -> [(start: Int, end: Int, text: String, speaker: String?)] {
         let visible = CaptionTranscriptMapper.sourceSpan(for: clip)
-        let rate = Double(fps)
+        let rate = fps.framesPerSecond
         let rows = transcript.words.compactMap { word -> (start: Int, end: Int, text: String, speaker: String?)? in
             guard let start = word.start, let end = word.end else { return nil }
             let midFrame = (start + end) / 2 * rate
@@ -544,23 +544,23 @@ extension ToolExecutor {
         return rows.sorted { ($0.start, $0.end) < ($1.start, $1.end) }
     }
 
-    func msToFrames(_ ms: Double, fps: Int) -> Int {
-        Int((ms / 1000 * Double(fps)).rounded())
+    func msToFrames(_ ms: Double, fps: FrameRate) -> Int {
+        Int((ms / 1000 * fps.framesPerSecond).rounded())
     }
 
-    static func timelineMappingMeta(clip: Clip, fps: Int) -> [String: Any] {
+    static func timelineMappingMeta(clip: Clip, fps: FrameRate) -> [String: Any] {
         [
             "clipId": clip.id,
             "clipStartFrame": clip.startFrame,
             "clipEndFrame": clip.endFrame,
-            "fps": fps,
+            "fps": fps.jsonValue,
             "note": "transcription segments/words are project frames for this clip; out-of-range entries are dropped.",
         ]
     }
 
     static func transcriptionMeta(
         from transcript: TranscriptionResult,
-        mapping: (clip: Clip, fps: Int)? = nil,
+        mapping: (clip: Clip, fps: FrameRate)? = nil,
         includeWords: Bool = false
     ) -> [String: Any] {
         var out: [String: Any] = [
@@ -600,7 +600,7 @@ extension ToolExecutor {
         return out
     }
 
-    private static func wordFrames(_ transcript: TranscriptionResult, clip: Clip, fps: Int) -> [(text: String, start: Int, end: Int)] {
+    private static func wordFrames(_ transcript: TranscriptionResult, clip: Clip, fps: FrameRate) -> [(text: String, start: Int, end: Int)] {
         transcript.words.compactMap { word in
             guard let start = word.start, let end = word.end,
                   let frames = spanFrames(start: start, end: end, clip: clip, fps: fps) else { return nil }
@@ -608,8 +608,8 @@ extension ToolExecutor {
         }
     }
 
-    private static func spanFrames(start: Double, end: Double, clip: Clip, fps: Int) -> (start: Int, end: Int)? {
-        let rate = Double(fps)
+    private static func spanFrames(start: Double, end: Double, clip: Clip, fps: FrameRate) -> (start: Int, end: Int)? {
+        let rate = fps.framesPerSecond
         let visible = CaptionTranscriptMapper.sourceSpan(for: clip)
         let startFrame = max(start * rate, visible.start)
         let endFrame = min(end * rate, visible.end)

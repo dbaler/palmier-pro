@@ -36,7 +36,7 @@ enum Fixtures {
         return t
     }
 
-    static func timeline(fps: Int = 30, tracks: [Track] = []) -> Timeline {
+    static func timeline(fps: FrameRate = 30, tracks: [Track] = []) -> Timeline {
         var t = Timeline()
         t.fps = fps
         t.tracks = tracks

@@ -358,7 +358,7 @@ extension ToolExecutor {
             guard start >= 0, end > start else {
                 throw ToolError("videoSourceEndFrame must be greater than videoSourceStartFrame (>= 0).")
             }
-            if let err = model.validate(spanSeconds: Double(end - start) / Double(max(1, editor.timeline.fps))) {
+            if let err = model.validate(spanSeconds: Double(end - start) / editor.timeline.fps.framesPerSecond) {
                 throw ToolError(err)
             }
             let mp4 = try await TimelineRenderer.render(
@@ -372,7 +372,7 @@ extension ToolExecutor {
             )
             defer { try? FileManager.default.removeItem(at: mp4) }
             videoURL = try await GenerationBackend.uploadReference(fileURL: mp4, contentType: "video/mp4")
-            spanSeconds = Double(end - start) / Double(max(1, editor.timeline.fps))
+            spanSeconds = Double(end - start) / editor.timeline.fps.framesPerSecond
             placementStartFrame = start
         }
 

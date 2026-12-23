@@ -154,7 +154,7 @@ enum CaptionBuilder {
         for phrases: [Phrase],
         sourceClip: Clip,
         trackIndex: Int,
-        fps: Int,
+        fps: FrameRate,
         style: TextStyle,
         captionGroupId: String?,
         animation: TextAnimation? = nil,
@@ -164,12 +164,12 @@ enum CaptionBuilder {
         phrases.compactMap { p in
             let visibleStartSource = Double(sourceClip.trimStartFrame)
             let visibleEndSource = visibleStartSource + Double(sourceClip.durationFrames) * max(sourceClip.speed, 0.0001)
-            let phraseStartSource = p.start * Double(fps)
-            let phraseEndSource = p.end * Double(fps)
+            let phraseStartSource = p.start * fps.framesPerSecond
+            let phraseEndSource = p.end * fps.framesPerSecond
             guard phraseEndSource > visibleStartSource, phraseStartSource < visibleEndSource else { return nil }
 
             func clampedTimelineFrame(sourceSeconds: Double) -> Int {
-                let sourceFrame = sourceSeconds * Double(fps)
+                let sourceFrame = sourceSeconds * fps.framesPerSecond
                 let offsetFromTrim = sourceFrame - visibleStartSource
                 let frame = Int((Double(sourceClip.startFrame) + offsetFromTrim / max(sourceClip.speed, 0.0001)).rounded())
                 return min(max(frame, sourceClip.startFrame), sourceClip.endFrame)
@@ -183,8 +183,8 @@ enum CaptionBuilder {
 
             // Map word spans to clip-relative frames, clamped to the clip's own span.
             let words: [WordTiming] = p.words.compactMap { w in
-                let wordStartSource = w.start * Double(fps)
-                let wordEndSource = w.end * Double(fps)
+                let wordStartSource = w.start * fps.framesPerSecond
+                let wordEndSource = w.end * fps.framesPerSecond
                 guard wordEndSource > visibleStartSource, wordStartSource < visibleEndSource else { return nil }
                 let ws = clampedTimelineFrame(sourceSeconds: w.start)
                 let we = clampedTimelineFrame(sourceSeconds: w.end)

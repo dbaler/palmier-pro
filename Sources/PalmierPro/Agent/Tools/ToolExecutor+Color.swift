@@ -215,7 +215,7 @@ extension ToolExecutor {
         }
         // trim/duration are timeline-fps frame counts (CompositionBuilder uses timeline.fps as the
         // source timescale), so convert to source seconds with timeline.fps, not the media's own fps.
-        let fps = Double(editor.timeline.fps)
+        let fps = editor.timeline.fps.framesPerSecond
         let sourceFrame: Double
         let offset: Int   // clip-relative frame (0…durationFrames-1), drives keyframed/animated effects
         if let f = atFrame {
@@ -225,7 +225,7 @@ extension ToolExecutor {
             offset = clip.durationFrames / 2
             sourceFrame = Double(clip.trimStartFrame) + Double(clip.sourceFramesConsumed) / 2
         }
-        guard let frame = await Self.frameImage(url: srcURL, type: clip.mediaType, atSeconds: sourceFrame / max(1, fps)) else {
+        guard let frame = await Self.frameImage(url: srcURL, type: clip.mediaType, atSeconds: sourceFrame / fps) else {
             throw ToolError("Could not decode a frame for clip \(clipId).")
         }
         // Match the render path: crop to the visible region before grading (FrameRenderer crops first).

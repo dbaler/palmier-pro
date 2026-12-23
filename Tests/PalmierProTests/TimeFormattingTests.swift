@@ -28,10 +28,6 @@ struct FormatTimecodeTests {
         #expect(formatTimecode(frame: 150, fps: 30) == "00:00:05:00")
     }
 
-    @Test func zeroFpsReturnsFallbackInsteadOfDividingByZero() {
-        #expect(formatTimecode(frame: 100, fps: 0) == "00:00:00:00")
-    }
-
     @Test func twentyFourFpsRollsAtTwentyFour() {
         #expect(formatTimecode(frame: 23, fps: 24) == "00:00:00:23")
         #expect(formatTimecode(frame: 24, fps: 24) == "00:00:01:00")

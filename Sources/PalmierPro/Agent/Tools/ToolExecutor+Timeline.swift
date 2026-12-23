@@ -23,7 +23,7 @@ extension ToolExecutor {
             dict["markers"] = markers.map(Self.timelineMarkerDict)
         }
         dict["totalFrames"] = editor.timeline.totalFrames
-        dict["durationSeconds"] = Double(editor.timeline.totalFrames) / Double(max(editor.timeline.fps, 1))
+        dict["durationSeconds"] = Double(editor.timeline.totalFrames) / editor.timeline.fps.framesPerSecond
         if let window {
             dict["window"] = [window.lowerBound, min(window.upperBound, editor.timeline.totalFrames)]
         }
@@ -106,7 +106,7 @@ extension ToolExecutor {
             var e: [String: Any] = ["timelineId": t.id, "name": t.name]
             if t.id == editor.activeTimelineId { e["active"] = true }
             if detailed {
-                e["durationSeconds"] = Double(t.totalFrames) / Double(max(t.fps, 1))
+                e["durationSeconds"] = Double(t.totalFrames) / t.fps.framesPerSecond
                 if let path = folderPathString(t.folderId, editor: editor) { e["folder"] = path }
             }
             return e
@@ -168,7 +168,7 @@ extension ToolExecutor {
             "name": target.name,
             "active": true,
             "totalFrames": target.totalFrames,
-            "fps": target.fps,
+            "fps": target.fps.jsonValue,
             "trackCount": target.tracks.count,
         ]
         if editor.activeTimelineId == target.id {

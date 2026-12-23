@@ -194,7 +194,7 @@ final class AgentService {
         for clip: Clip,
         label: String,
         trackLabel: String,
-        fps: Int,
+        fps: FrameRate,
         existing: [AgentMention]
     ) -> String {
         let shortLabel = compactClipMentionLabel(label)

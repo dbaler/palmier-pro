@@ -12,9 +12,6 @@ enum VideoTrimExtractor {
     /// `[trimStartFrame, trimStartFrame + sourceFramesConsumed)` of `sourceURL`.
     /// Caller owns the temp file and should delete it once upload completes.
     static func extract(_ trim: TrimmedSource) async throws -> URL {
-        guard trim.fps > 0 else {
-            throw ExtractionError(reason: "invalid fps \(trim.fps)")
-        }
         guard trim.sourceFramesConsumed > 0 else {
             throw ExtractionError(reason: "empty range")
         }

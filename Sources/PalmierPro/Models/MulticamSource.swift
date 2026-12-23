@@ -44,21 +44,21 @@ struct MulticamSource: Codable, Sendable, Equatable, Identifiable {
 }
 
 extension MulticamSource.Member {
-    func offsetFrames(fps: Int) -> Int {
-        Int((sync.offsetSeconds * Double(fps)).rounded())
+    func offsetFrames(fps: FrameRate) -> Int {
+        Int((sync.offsetSeconds * fps.framesPerSecond).rounded())
     }
 
-    func anchorFrame(of clip: Clip, fps: Int) -> Int {
+    func anchorFrame(of clip: Clip, fps: FrameRate) -> Int {
         clip.startFrame - clip.trimStartFrame - offsetFrames(fps: fps)
     }
 
-    func coverage(sourceDuration: Double, fps: Int) -> Range<Int> {
-        let start = Int((sync.offsetSeconds * Double(fps)).rounded())
-        let end = Int(((sync.offsetSeconds + sourceDuration) * Double(fps)).rounded())
+    func coverage(sourceDuration: Double, fps: FrameRate) -> Range<Int> {
+        let start = Int((sync.offsetSeconds * fps.framesPerSecond).rounded())
+        let end = Int(((sync.offsetSeconds + sourceDuration) * fps.framesPerSecond).rounded())
         return start..<max(start, end)
     }
 
-    func trimFrame(atGroupFrame groupFrame: Int, fps: Int) -> Int {
-        Int(((Double(groupFrame) / Double(fps) - sync.offsetSeconds) * Double(fps)).rounded())
+    func trimFrame(atGroupFrame groupFrame: Int, fps: FrameRate) -> Int {
+        Int(((Double(groupFrame) / fps.framesPerSecond - sync.offsetSeconds) * fps.framesPerSecond).rounded())
     }
 }

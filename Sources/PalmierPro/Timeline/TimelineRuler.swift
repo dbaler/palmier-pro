@@ -4,7 +4,7 @@ enum TimelineRuler {
 
     static func draw(
         in rect: NSRect,
-        fps: Int,
+        fps: FrameRate,
         pixelsPerFrame: Double,
         scrollOffsetX: CGFloat,
         context: CGContext
@@ -78,14 +78,14 @@ enum TimelineRuler {
     }
 
     /// Choose a tick interval that keeps major ticks ~80px apart.
-    private static func tickInterval(pixelsPerFrame: Double, fps: Int) -> Int {
+    private static func tickInterval(pixelsPerFrame: Double, fps: FrameRate) -> Int {
         let targetPixels = 80.0
         let rawFrames = targetPixels / pixelsPerFrame
-        let candidates = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1200, 1800, 3600].map { $0 * fps }
+        let candidates = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1200, 1800, 3600].map { $0 * fps.nominal }
         return candidates.first { Double($0) >= rawFrames } ?? candidates.last!
     }
 
-    private static func minorSubdivisions(framesPerMajor: Int, pixelsPerFrame: Double, fps: Int) -> Int {
+    private static func minorSubdivisions(framesPerMajor: Int, pixelsPerFrame: Double, fps: FrameRate) -> Int {
         let majorPixels = Double(framesPerMajor) * pixelsPerFrame
         for divisions in [20, 10, 5, 4, 2] {
             if majorPixels / Double(divisions) >= AppTheme.Spacing.sm {

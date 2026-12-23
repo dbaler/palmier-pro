@@ -39,9 +39,9 @@ final class CompositorInstruction: NSObject, AVVideoCompositionInstructionProtoc
     let passthroughTrackID = kCMPersistentTrackID_Invalid
     let layers: [LayerPlan]
     let renderSize: CGSize
-    let fps: Int
+    let fps: FrameRate
 
-    init(timeRange: CMTimeRange, layers: [LayerPlan], renderSize: CGSize, fps: Int) {
+    init(timeRange: CMTimeRange, layers: [LayerPlan], renderSize: CGSize, fps: FrameRate) {
         self.timeRange = timeRange
         self.layers = layers
         self.renderSize = renderSize

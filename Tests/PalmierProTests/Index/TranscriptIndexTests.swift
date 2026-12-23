@@ -23,15 +23,8 @@ import Testing
         #expect(TranscriptBrowserMetrics.durationLabel(durationFrames: 10, fps: 30) == "0.3s")
     }
 
-    @Test(arguments: [
-        (durationFrames: 0, fps: 30),
-        (durationFrames: 30, fps: 0),
-    ])
-    func rejectsInvalidDuration(durationFrames: Int, fps: Int) {
-        #expect(TranscriptBrowserMetrics.durationLabel(
-            durationFrames: durationFrames,
-            fps: fps
-        ) == nil)
+    @Test func rejectsZeroDuration() {
+        #expect(TranscriptBrowserMetrics.durationLabel(durationFrames: 0, fps: 30) == nil)
     }
 
     @Test func captionGroupProvidesFallbackRowsWithoutAudioTranscript() throws {

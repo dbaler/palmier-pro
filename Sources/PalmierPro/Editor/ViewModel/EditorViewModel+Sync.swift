@@ -43,11 +43,11 @@ extension EditorViewModel {
         minConfidence: Double = SyncDefaults.minConfidence,
         applying mutation: (@MainActor (@MainActor () -> Void) async throws -> Void)? = nil
     ) async throws -> SyncBatchReport {
-        let fps = Double(timeline.fps)
+        let fps = timeline.fps.framesPerSecond
         let targets = targetClipIds.filter { $0 != referenceClipId }
         var report = SyncBatchReport()
 
-        guard fps > 0, let refLoc = findClip(id: referenceClipId) else {
+        guard let refLoc = findClip(id: referenceClipId) else {
             return SyncBatchReport(failures: targets.map { ($0, "Reference clip unavailable.") })
         }
         let refClip = timeline.tracks[refLoc.trackIndex].clips[refLoc.clipIndex]

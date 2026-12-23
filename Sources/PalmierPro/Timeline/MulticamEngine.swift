@@ -127,12 +127,12 @@ enum MulticamEngine {
         current: MulticamSource.Member,
         target: MulticamSource.Member,
         sourceDurations: [String: Double],
-        fps: Int
+        fps: FrameRate
     ) -> (Range<Int>, culprit: String?) {
         guard let duration = sourceDurations[target.mediaRef] else { return (wanted, nil) }
-        let groupStart = Double(fragment.trimStartFrame) / Double(fps) + current.sync.offsetSeconds
+        let groupStart = Double(fragment.trimStartFrame) / fps.framesPerSecond + current.sync.offsetSeconds
         func projectFrame(_ groupSeconds: Double) -> Int {
-            fragment.startFrame + Int(((groupSeconds - groupStart) * Double(fps)).rounded())
+            fragment.startFrame + Int(((groupSeconds - groupStart) * fps.framesPerSecond).rounded())
         }
         let coverage = projectFrame(target.sync.offsetSeconds)..<projectFrame(target.sync.offsetSeconds + duration)
         let clamped = wanted.clamped(to: coverage)
@@ -148,7 +148,7 @@ enum MulticamEngine {
         in timeline: inout Timeline,
         group: MulticamSource,
         sourceDurations: [String: Double],
-        fps: Int,
+        fps: FrameRate,
         style: (Clip) -> (transform: Transform, crop: Crop)
     ) -> String? {
         var clip = Clip(mediaRef: member.mediaRef, startFrame: range.lowerBound, durationFrames: range.count)
@@ -156,7 +156,7 @@ enum MulticamEngine {
         let groupFrame = range.lowerBound - anchorMember.anchorFrame(of: anchor, fps: fps)
         clip.trimStartFrame = groupFrame - member.offsetFrames(fps: fps)
         if let duration = sourceDurations[member.mediaRef] {
-            let sourceLen = Int((duration * Double(fps)).rounded())
+            let sourceLen = Int((duration * fps.framesPerSecond).rounded())
             clip.trimEndFrame = max(0, sourceLen - clip.trimStartFrame - clip.sourceFramesConsumed)
         }
         let placed = style(clip)
@@ -204,15 +204,15 @@ enum MulticamEngine {
         group: MulticamSource,
         to member: MulticamSource.Member,
         sourceDurations: [String: Double],
-        fps: Int
+        fps: FrameRate
     ) {
         guard clip.mediaRef != member.mediaRef,
               let current = group.member(mediaRef: clip.mediaRef) else { return }
-        let delta = Int(((current.sync.offsetSeconds - member.sync.offsetSeconds) * Double(fps)).rounded())
+        let delta = Int(((current.sync.offsetSeconds - member.sync.offsetSeconds) * fps.framesPerSecond).rounded())
         clip.mediaRef = member.mediaRef
         clip.trimStartFrame += delta
         if let duration = sourceDurations[member.mediaRef] {
-            let sourceLen = Int((duration * Double(fps)).rounded())
+            let sourceLen = Int((duration * fps.framesPerSecond).rounded())
             clip.trimEndFrame = max(0, sourceLen - clip.trimStartFrame - clip.sourceFramesConsumed)
         } else {
             clip.trimEndFrame = 0

@@ -71,11 +71,11 @@ enum SilenceRemovalPlanner {
     static func visibleRemovableRanges(
         from removableMask: [Bool],
         visibleSourceRange: Range<Double>,
-        framesPerSecond: Int,
+        framesPerSecond: FrameRate,
         settings: SilenceRemovalSettings,
         cellDuration: Double = VoiceActivity.chunkDuration
     ) -> [Range<Double>] {
-        let cellFrames = cellDuration * Double(max(1, framesPerSecond))
+        let cellFrames = cellDuration * framesPerSecond.framesPerSecond
         guard cellFrames.isFinite, cellFrames > 0,
               visibleSourceRange.lowerBound.isFinite,
               visibleSourceRange.upperBound.isFinite else { return [] }

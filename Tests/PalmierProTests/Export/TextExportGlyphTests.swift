@@ -29,7 +29,7 @@ struct TextExportGlyphTests {
     }
 
     private func exportBrightness(
-        canvas: CGSize, fps: Int, resolution: ExportResolution,
+        canvas: CGSize, fps: FrameRate, resolution: ExportResolution,
         fontScale: Double, transform: Transform
     ) async throws -> [Double] {
         let blackURL = try await ImageVideoGenerator.blackVideo(size: CGSize(width: 640, height: 360))

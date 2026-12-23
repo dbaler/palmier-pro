@@ -190,7 +190,7 @@ private struct TranscriptJumpToPlayheadButton: View {
 private struct TranscriptBrowserRow: View {
     @Environment(EditorViewModel.self) private var editor
     let row: EditorViewModel.TimelineTranscriptRow
-    let fps: Int
+    let fps: FrameRate
     let playheadState: PreviewPlayheadState
 
     var body: some View {
@@ -303,9 +303,9 @@ private struct TranscriptBrowserCurrentText: View, Equatable {
 }
 
 enum TranscriptBrowserMetrics {
-    static func durationLabel(durationFrames: Int, fps: Int) -> String? {
-        guard durationFrames > 0, fps > 0 else { return nil }
-        let seconds = Double(durationFrames) / Double(fps)
+    static func durationLabel(durationFrames: Int, fps: FrameRate) -> String? {
+        guard durationFrames > 0 else { return nil }
+        let seconds = Double(durationFrames) / fps.framesPerSecond
         guard seconds.isFinite else { return nil }
         return String(format: "%.1fs", seconds)
     }

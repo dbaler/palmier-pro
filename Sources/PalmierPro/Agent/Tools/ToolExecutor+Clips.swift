@@ -236,7 +236,7 @@ extension ToolExecutor {
     /// domain: `source: [startSeconds, endSeconds]` picks a span of the asset (unclamped for
     /// stills — an image is an unbounded still), an exact frame count pins the timeline length.
     fileprivate func resolvePlacement(
-        _ asset: MediaAsset, fps: Int,
+        _ asset: MediaAsset, fps: FrameRate,
         durationFrames: Int?, source: [Double]?, path: String, framesLabel: String = "durationFrames"
     ) throws -> (trimStart: Int, duration: Int, trimEnd: Int?) {
         guard durationFrames == nil || source == nil else {
@@ -1260,7 +1260,7 @@ extension ToolExecutor {
             func toFrame(_ v: Double) -> Double {
                 units == "frames"
                     ? v
-                    : Double(clip.startFrame) + (v * Double(fps) - Double(clip.trimStartFrame)) / max(clip.speed, 0.0001)
+                    : Double(clip.startFrame) + (v * fps.framesPerSecond - Double(clip.trimStartFrame)) / max(clip.speed, 0.0001)
             }
             for r in input.ranges {
                 let s = clampInt(toFrame(r[0]), min: clip.startFrame, max: clip.endFrame)
